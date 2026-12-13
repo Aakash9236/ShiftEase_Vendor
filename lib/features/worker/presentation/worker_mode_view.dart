@@ -1,8 +1,7 @@
-﻿import 'package:vendor_app/core/core.dart';
+import 'package:vendor_app/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../partner/data/partner_repository.dart';
 import '../../shared/bloc/vendor_cubits.dart';
 import '../../shared/models/vendor_models.dart';
 import '../../shared/presentation/binary_doc_viewer.dart';
@@ -27,6 +26,9 @@ class WorkerModeView extends StatelessWidget {
             firstName: res.fn,
             lastName: res.ln,
             dateOfBirth: res.dob,
+            gender: res.gender,
+            bio: res.bio,
+            experienceYears: res.experienceYears,
             workerType: res.type,
             primaryCityId: res.cityId,
           );
@@ -38,21 +40,48 @@ class WorkerModeView extends StatelessWidget {
   }
 
   Future<void> _uploadWorkerDoc(BuildContext context) async {
-    final docType = await showDialog<String>(
+    final res = await showDialog<
+        ({String docType, String docNumber, String expiry})>(
       context: context,
       builder: (_) => const _WorkerDocUploadDialog(),
     );
-    if (docType == null || !context.mounted) return;
+    if (res == null || !context.mounted) return;
 
     final picked = await pickDocumentMultipart();
     if (picked == null || !context.mounted) return;
     try {
       await context.read<WorkerRepository>().uploadDocument(
-            documentType: docType,
+            documentType: res.docType,
+            documentNumber: res.docNumber.isEmpty ? null : res.docNumber,
+            expiryDate: res.expiry.isEmpty ? null : res.expiry,
             file: picked.file,
           );
       if (context.mounted) await context.read<WorkerHubCubit>().loadAll();
-      if (context.mounted) AppFeedback.showSuccess(context, '$docType uploaded.');
+      if (context.mounted) {
+        AppFeedback.showSuccess(context, '${res.docType} uploaded.');
+      }
+    } catch (e) {
+      if (context.mounted) AppFeedback.showError(context, e);
+    }
+  }
+
+  Future<void> _replaceWorkerDoc(
+    BuildContext context,
+    WorkerDocumentModel doc,
+  ) async {
+    final picked = await pickDocumentMultipart();
+    if (picked == null || !context.mounted) return;
+    try {
+      await context.read<WorkerRepository>().replaceDocument(
+            docId: doc.id,
+            documentType: doc.documentType,
+            expiryDate: doc.expiryDate,
+            file: picked.file,
+          );
+      if (context.mounted) await context.read<WorkerHubCubit>().loadAll();
+      if (context.mounted) {
+        AppFeedback.showSuccess(context, '${doc.documentType} replaced.');
+      }
     } catch (e) {
       if (context.mounted) AppFeedback.showError(context, e);
     }
@@ -80,22 +109,19 @@ class WorkerModeView extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final state = context.watch<WorkerHubCubit>().state;
-    final partnerState = context.watch<PartnerHubCubit>().state;
     final w = state.profile;
     final avail = state.availability;
     final docs = state.documents;
     final skills = state.skills;
     final offers = state.offers;
-    final bookings = partnerState.bookings;
+    final bookings = state.bookings;
     final invs =
         state.invitations.where((i) => i.invitationStatus == 'PENDING').toList();
     final affs = state.affiliations;
+    final affHistory = state.affiliationHistory;
 
     return RefreshIndicator(
-      onRefresh: () async {
-        await context.read<WorkerHubCubit>().loadAll();
-        if (context.mounted) await context.read<PartnerHubCubit>().refreshOffersAndBookings();
-      },
+      onRefresh: () => context.read<WorkerHubCubit>().loadAll(),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.md,
@@ -157,7 +183,7 @@ class WorkerModeView extends StatelessWidget {
                                     ),
                               ),
                               Text(
-                                '${w.workerType} â€¢ Submission: ${w.submissionStatus} â€¢ City: ${w.primaryCityName ?? 'Unset'}',
+                                '${w.workerType} • Submission: ${w.submissionStatus} • City: ${w.primaryCityName ?? 'Unset'}',
                                 style: Theme.of(context)
                                     .textTheme
                                     .bodySmall
@@ -212,6 +238,35 @@ class WorkerModeView extends StatelessWidget {
                               }
                             },
                           ),
+                        if (w.approvalStatus == 'REJECTED')
+                          AppButton(
+                            label: 'Resubmit KYC',
+                            icon: Icons.refresh_rounded,
+                            expand: false,
+                            height: 38,
+                            onPressed: () async {
+                              try {
+                                await context
+                                    .read<WorkerRepository>()
+                                    .resubmitApplication();
+                                if (context.mounted) {
+                                  await context
+                                      .read<WorkerHubCubit>()
+                                      .loadAll();
+                                  if (context.mounted) {
+                                    AppFeedback.showSuccess(
+                                      context,
+                                      'Application resubmitted for review.',
+                                    );
+                                  }
+                                }
+                              } catch (e) {
+                                if (context.mounted) {
+                                  AppFeedback.showError(context, e);
+                                }
+                              }
+                            },
+                          ),
                       ],
                     ),
                     if (w.approvalStatus == 'APPROVED') ...[
@@ -242,13 +297,25 @@ class WorkerModeView extends StatelessWidget {
                                 foregroundColor: Colors.white,
                               ),
                               onPressed: () async {
-                                await context
-                                    .read<WorkerRepository>()
-                                    .sendHeartbeat();
-                                if (context.mounted) {
+                                try {
                                   await context
-                                      .read<WorkerHubCubit>()
-                                      .loadAll();
+                                      .read<WorkerRepository>()
+                                      .sendHeartbeat();
+                                  if (context.mounted) {
+                                    await context
+                                        .read<WorkerHubCubit>()
+                                        .loadAll();
+                                    if (context.mounted) {
+                                      AppFeedback.showSuccess(
+                                        context,
+                                        'Availability heartbeat sent.',
+                                      );
+                                    }
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    AppFeedback.showError(context, e);
+                                  }
                                 }
                               },
                               icon: const Icon(Icons.favorite_border, size: 16),
@@ -305,35 +372,44 @@ class WorkerModeView extends StatelessWidget {
                         borderColor: c.primary,
                         child: ListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: Text('${o.bookingNumber} â€¢ ${o.bookingType}'),
+                          title: Text('${o.bookingNumber} • ${o.bookingType}'),
                           subtitle: Text(AppFormatters.dateTime(o.scheduledAt)),
                           trailing: Wrap(
                             spacing: 4,
                             children: [
                               TextButton(
                                 onPressed: () async {
-                                  await context
-                                      .read<WorkerRepository>()
-                                      .rejectWorkerOffer(o.assignmentId);
-                                  if (context.mounted) {
+                                  try {
                                     await context
-                                        .read<WorkerHubCubit>()
-                                        .loadAll();
+                                        .read<WorkerRepository>()
+                                        .rejectWorkerOffer(o.assignmentId);
+                                    if (context.mounted) {
+                                      await context
+                                          .read<WorkerHubCubit>()
+                                          .loadAll();
+                                    }
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      AppFeedback.showError(context, e);
+                                    }
                                   }
                                 },
                                 child: const Text('Reject'),
                               ),
                               ElevatedButton(
                                 onPressed: () async {
-                                  await context
-                                      .read<WorkerRepository>()
-                                      .acceptWorkerOffer(o.assignmentId);
-                                  if (!context.mounted) return;
-                                  await context.read<WorkerHubCubit>().loadAll();
-                                  if (context.mounted) {
+                                  try {
                                     await context
-                                        .read<PartnerHubCubit>()
-                                        .refreshOffersAndBookings();
+                                        .read<WorkerRepository>()
+                                        .acceptWorkerOffer(o.assignmentId);
+                                    if (!context.mounted) return;
+                                    await context
+                                        .read<WorkerHubCubit>()
+                                        .loadAll();
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      AppFeedback.showError(context, e);
+                                    }
                                   }
                                 },
                                 child: const Text('Accept'),
@@ -371,7 +447,7 @@ class WorkerModeView extends StatelessWidget {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text('${b.bookingNumber} â€¢ ${b.bookingStatus}'),
+                        child: Text('${b.bookingNumber} • ${b.bookingStatus}'),
                       ),
                       if (next != null)
                         AppButton(
@@ -379,13 +455,19 @@ class WorkerModeView extends StatelessWidget {
                           expand: false,
                           height: 36,
                           onPressed: () async {
-                            await context
-                                .read<PartnerRepository>()
-                                .transitionBookingStatus(b.id, next);
-                            if (context.mounted) {
+                            try {
                               await context
-                                  .read<PartnerHubCubit>()
-                                  .refreshOffersAndBookings();
+                                  .read<WorkerRepository>()
+                                  .transitionBookingStatus(b.id, next);
+                              if (context.mounted) {
+                                await context
+                                    .read<WorkerHubCubit>()
+                                    .refreshOffersAndBookings();
+                              }
+                            } catch (e) {
+                              if (context.mounted) {
+                                AppFeedback.showError(context, e);
+                              }
                             }
                           },
                         ),
@@ -433,13 +515,19 @@ class WorkerModeView extends StatelessWidget {
                         ),
                         onDeleted: s.verificationStatus != 'VERIFIED'
                             ? () async {
-                                await context
-                                    .read<WorkerRepository>()
-                                    .removeSkill(s.id);
-                                if (context.mounted) {
+                                try {
                                   await context
-                                      .read<WorkerHubCubit>()
-                                      .loadAll();
+                                      .read<WorkerRepository>()
+                                      .removeSkill(s.id);
+                                  if (context.mounted) {
+                                    await context
+                                        .read<WorkerHubCubit>()
+                                        .loadAll();
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    AppFeedback.showError(context, e);
+                                  }
                                 }
                               }
                             : null,
@@ -472,6 +560,12 @@ class WorkerModeView extends StatelessWidget {
                                 compact: true,
                               ),
                               IconButton(
+                                tooltip: 'Replace File',
+                                icon: const Icon(Icons.upload_outlined, size: 18),
+                                onPressed: () => _replaceWorkerDoc(context, d),
+                              ),
+                              IconButton(
+                                tooltip: 'View File',
                                 icon: const Icon(Icons.visibility_outlined, size: 18),
                                 onPressed: () => BinaryDocPreviewSheet.show(
                                   context,
@@ -515,22 +609,34 @@ class WorkerModeView extends StatelessWidget {
                     children: [
                       TextButton(
                         onPressed: () async {
-                          await context
-                              .read<WorkerRepository>()
-                              .rejectInvitation(i.id);
-                          if (context.mounted) {
-                            await context.read<WorkerHubCubit>().loadAll();
+                          try {
+                            await context
+                                .read<WorkerRepository>()
+                                .rejectInvitation(i.id);
+                            if (context.mounted) {
+                              await context.read<WorkerHubCubit>().loadAll();
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              AppFeedback.showError(context, e);
+                            }
                           }
                         },
                         child: const Text('Reject'),
                       ),
                       ElevatedButton(
                         onPressed: () async {
-                          await context
-                              .read<WorkerRepository>()
-                              .acceptInvitation(i.id);
-                          if (context.mounted) {
-                            await context.read<WorkerHubCubit>().loadAll();
+                          try {
+                            await context
+                                .read<WorkerRepository>()
+                                .acceptInvitation(i.id);
+                            if (context.mounted) {
+                              await context.read<WorkerHubCubit>().loadAll();
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              AppFeedback.showError(context, e);
+                            }
                           }
                         },
                         child: const Text('Accept'),
@@ -562,11 +668,17 @@ class WorkerModeView extends StatelessWidget {
                         subtitle: 'Enter reason',
                       );
                       if (reason == null || !context.mounted) return;
-                      await context
-                          .read<WorkerRepository>()
-                          .terminateAffiliation(a.id, reason);
-                      if (context.mounted) {
-                        await context.read<WorkerHubCubit>().loadAll();
+                      try {
+                        await context
+                            .read<WorkerRepository>()
+                            .terminateAffiliation(a.id, reason);
+                        if (context.mounted) {
+                          await context.read<WorkerHubCubit>().loadAll();
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          AppFeedback.showError(context, e);
+                        }
                       }
                     },
                     child: Text('Leave', style: TextStyle(color: c.danger)),
@@ -575,6 +687,32 @@ class WorkerModeView extends StatelessWidget {
               ),
             ),
           ),
+          if (affHistory.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            SectionHeader(
+              title: 'Affiliation History',
+              icon: Icons.history_rounded,
+              count: affHistory.length,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            ...affHistory.map(
+              (h) => Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                child: AppCard(
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(h.partnerBusinessName ?? 'Partner #${h.partnerId}'),
+                    subtitle: Text(
+                      '${h.affiliationStatus} • ${AppFormatters.dateOnly(h.affiliatedAt)}'
+                      '${h.terminatedAt != null ? ' -> ${AppFormatters.dateOnly(h.terminatedAt!)}' : ''}',
+                    ),
+                    trailing: StatusBadge(status: h.affiliationStatus, compact: true),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -586,6 +724,9 @@ class _WorkerProfileResult {
     required this.fn,
     required this.ln,
     required this.dob,
+    required this.gender,
+    required this.bio,
+    required this.experienceYears,
     required this.type,
     required this.cityId,
   });
@@ -593,6 +734,9 @@ class _WorkerProfileResult {
   final String fn;
   final String ln;
   final String dob;
+  final String gender;
+  final String bio;
+  final int experienceYears;
   final String type;
   final String? cityId;
 }
@@ -611,6 +755,9 @@ class _WorkerProfileDialogState extends State<_WorkerProfileDialog> {
   late final TextEditingController _fnCtrl;
   late final TextEditingController _lnCtrl;
   late final TextEditingController _dobCtrl;
+  late final TextEditingController _bioCtrl;
+  late final TextEditingController _expCtrl;
+  late String _gender;
   late String _type;
   String? _cityId;
 
@@ -621,6 +768,9 @@ class _WorkerProfileDialogState extends State<_WorkerProfileDialog> {
     _fnCtrl = TextEditingController(text: w.firstName);
     _lnCtrl = TextEditingController(text: w.lastName ?? '');
     _dobCtrl = TextEditingController(text: w.dateOfBirth ?? '1995-04-10');
+    _bioCtrl = TextEditingController(text: w.bio ?? '');
+    _expCtrl = TextEditingController(text: w.experienceYears.toString());
+    _gender = w.gender ?? 'MALE';
     _type = w.workerType;
     _cityId =
         w.primaryCityId ?? (widget.cities.isNotEmpty ? widget.cities.first.id : null);
@@ -631,6 +781,8 @@ class _WorkerProfileDialogState extends State<_WorkerProfileDialog> {
     _fnCtrl.dispose();
     _lnCtrl.dispose();
     _dobCtrl.dispose();
+    _bioCtrl.dispose();
+    _expCtrl.dispose();
     super.dispose();
   }
 
@@ -647,6 +799,23 @@ class _WorkerProfileDialogState extends State<_WorkerProfileDialog> {
             AppTextField(controller: _lnCtrl, label: 'Last Name'),
             const SizedBox(height: AppSpacing.xs),
             AppTextField(controller: _dobCtrl, label: 'DOB (YYYY-MM-DD)'),
+            const SizedBox(height: AppSpacing.xs),
+            DropdownButtonFormField<String>(
+              initialValue: _gender,
+              decoration: const InputDecoration(labelText: 'Gender'),
+              items: const [
+                DropdownMenuItem(value: 'MALE', child: Text('Male')),
+                DropdownMenuItem(value: 'FEMALE', child: Text('Female')),
+                DropdownMenuItem(value: 'OTHER', child: Text('Other')),
+              ],
+              onChanged: (v) => setState(() => _gender = v ?? _gender),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            AppTextField(
+              controller: _expCtrl,
+              label: 'Experience Years',
+              keyboardType: TextInputType.number,
+            ),
             const SizedBox(height: AppSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _type,
@@ -674,6 +843,12 @@ class _WorkerProfileDialogState extends State<_WorkerProfileDialog> {
                 onChanged: (v) => setState(() => _cityId = v),
               ),
             ],
+            const SizedBox(height: AppSpacing.xs),
+            AppTextField(
+              controller: _bioCtrl,
+              label: 'Bio (Optional)',
+              maxLines: 2,
+            ),
           ],
         ),
       ),
@@ -691,6 +866,9 @@ class _WorkerProfileDialogState extends State<_WorkerProfileDialog> {
               fn: _fnCtrl.text.trim(),
               ln: _lnCtrl.text.trim(),
               dob: _dobCtrl.text.trim(),
+              gender: _gender,
+              bio: _bioCtrl.text.trim(),
+              experienceYears: int.tryParse(_expCtrl.text.trim()) ?? 0,
               type: _type,
               cityId: _cityId,
             ),
@@ -710,31 +888,62 @@ class _WorkerDocUploadDialog extends StatefulWidget {
 
 class _WorkerDocUploadDialogState extends State<_WorkerDocUploadDialog> {
   String _docType = 'IDENTITY_PROOF';
+  final _numCtrl = TextEditingController();
+  final _expCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _numCtrl.dispose();
+    _expCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Upload Worker Document'),
-      content: DropdownButtonFormField<String>(
-        initialValue: _docType,
-        decoration: const InputDecoration(labelText: 'Document Type'),
-        items: const [
-          DropdownMenuItem(
-            value: 'IDENTITY_PROOF',
-            child: Text('Identity Proof'),
-          ),
-          DropdownMenuItem(value: 'PROFILE_PHOTO', child: Text('Profile Photo')),
-          DropdownMenuItem(
-            value: 'SKILL_CERTIFICATE',
-            child: Text('Skill Certificate'),
-          ),
-          DropdownMenuItem(
-            value: 'POLICE_VERIFICATION',
-            child: Text('Police Verification'),
-          ),
-          DropdownMenuItem(value: 'ADDRESS_PROOF', child: Text('Address Proof')),
-        ],
-        onChanged: (v) => setState(() => _docType = v ?? _docType),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: _docType,
+              decoration: const InputDecoration(labelText: 'Document Type'),
+              items: const [
+                DropdownMenuItem(
+                  value: 'IDENTITY_PROOF',
+                  child: Text('Identity Proof'),
+                ),
+                DropdownMenuItem(value: 'PROFILE_PHOTO', child: Text('Profile Photo')),
+                DropdownMenuItem(
+                  value: 'SKILL_CERTIFICATE',
+                  child: Text('Skill Certificate'),
+                ),
+                DropdownMenuItem(
+                  value: 'POLICE_VERIFICATION',
+                  child: Text('Police Verification'),
+                ),
+                DropdownMenuItem(value: 'ADDRESS_PROOF', child: Text('Address Proof')),
+                DropdownMenuItem(
+                  value: 'MEDICAL_FITNESS',
+                  child: Text('Medical Fitness'),
+                ),
+                DropdownMenuItem(value: 'OTHER', child: Text('Other Document')),
+              ],
+              onChanged: (v) => setState(() => _docType = v ?? _docType),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            AppTextField(
+              controller: _numCtrl,
+              label: 'Document Number (Optional)',
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            AppTextField(
+              controller: _expCtrl,
+              label: 'Expiry Date (YYYY-MM-DD, optional)',
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(
@@ -745,7 +954,11 @@ class _WorkerDocUploadDialogState extends State<_WorkerDocUploadDialog> {
           label: 'Pick File',
           expand: false,
           height: 40,
-          onPressed: () => Navigator.of(context).pop(_docType),
+          onPressed: () => Navigator.of(context).pop((
+            docType: _docType,
+            docNumber: _numCtrl.text.trim(),
+            expiry: _expCtrl.text.trim(),
+          )),
         ),
       ],
     );

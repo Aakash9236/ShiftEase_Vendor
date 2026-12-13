@@ -1,4 +1,4 @@
-﻿import 'package:vendor_app/core/core.dart';
+import 'package:vendor_app/core/core.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -506,8 +506,11 @@ class WorkerHubState extends Equatable {
     this.skills = const [],
     this.invitations = const [],
     this.affiliations = const [],
+    this.affiliationHistory = const [],
     this.availability,
     this.offers = const [],
+    this.bookings = const [],
+    this.bookingsMeta = const PaginationMeta(total: 0, page: 1, limit: 20, totalPages: 1),
   });
 
   final bool loading;
@@ -518,8 +521,11 @@ class WorkerHubState extends Equatable {
   final List<WorkerSkillModel> skills;
   final List<WorkerInvitationModel> invitations;
   final List<WorkerAffiliationModel> affiliations;
+  final List<WorkerAffiliationModel> affiliationHistory;
   final WorkerAvailabilityModel? availability;
   final List<DispatchOfferModel> offers;
+  final List<BookingModel> bookings;
+  final PaginationMeta bookingsMeta;
 
   WorkerHubState copyWith({
     bool? loading,
@@ -532,8 +538,11 @@ class WorkerHubState extends Equatable {
     List<WorkerSkillModel>? skills,
     List<WorkerInvitationModel>? invitations,
     List<WorkerAffiliationModel>? affiliations,
+    List<WorkerAffiliationModel>? affiliationHistory,
     WorkerAvailabilityModel? availability,
     List<DispatchOfferModel>? offers,
+    List<BookingModel>? bookings,
+    PaginationMeta? bookingsMeta,
   }) {
     return WorkerHubState(
       loading: loading ?? this.loading,
@@ -544,8 +553,11 @@ class WorkerHubState extends Equatable {
       skills: skills ?? this.skills,
       invitations: invitations ?? this.invitations,
       affiliations: affiliations ?? this.affiliations,
+      affiliationHistory: affiliationHistory ?? this.affiliationHistory,
       availability: availability ?? this.availability,
       offers: offers ?? this.offers,
+      bookings: bookings ?? this.bookings,
+      bookingsMeta: bookingsMeta ?? this.bookingsMeta,
     );
   }
 
@@ -559,8 +571,11 @@ class WorkerHubState extends Equatable {
         skills,
         invitations,
         affiliations,
+        affiliationHistory,
         availability,
         offers,
+        bookings,
+        bookingsMeta,
       ];
 }
 
@@ -579,10 +594,19 @@ class WorkerHubCubit extends Cubit<WorkerHubState> {
         _safeCall(_repo.listSkills, const <WorkerSkillModel>[]),
         _safeCall(_repo.listInvitations, const <WorkerInvitationModel>[]),
         _safeCall(_repo.listAffiliations, const <WorkerAffiliationModel>[]),
+        _safeCall(_repo.getAffiliationHistory, const <WorkerAffiliationModel>[]),
         _safeCall<WorkerAvailabilityModel?>(_repo.getAvailability, null),
         _safeCall(_repo.listWorkerOffers, const <DispatchOfferModel>[]),
+        _safeCall(
+          () => _repo.listBookings(page: 1),
+          const PaginatedResult<BookingModel>(
+            items: [],
+            meta: PaginationMeta(total: 0, page: 1, limit: 20, totalPages: 1),
+          ),
+        ),
       ]);
       final profile = results[0] as WorkerProfileModel?;
+      final bookingsPage = results[9] as PaginatedResult<BookingModel>;
       if (!isClosed) {
         emit(
           state.copyWith(
@@ -594,8 +618,11 @@ class WorkerHubCubit extends Cubit<WorkerHubState> {
             skills: results[3] as List<WorkerSkillModel>,
             invitations: results[4] as List<WorkerInvitationModel>,
             affiliations: results[5] as List<WorkerAffiliationModel>,
-            availability: results[6] as WorkerAvailabilityModel?,
-            offers: results[7] as List<DispatchOfferModel>,
+            affiliationHistory: results[6] as List<WorkerAffiliationModel>,
+            availability: results[7] as WorkerAvailabilityModel?,
+            offers: results[8] as List<DispatchOfferModel>,
+            bookings: bookingsPage.items,
+            bookingsMeta: bookingsPage.meta,
           ),
         );
       }
@@ -608,6 +635,29 @@ class WorkerHubCubit extends Cubit<WorkerHubState> {
           ),
         );
       }
+    }
+  }
+
+  Future<void> refreshOffersAndBookings() async {
+    final results = await Future.wait([
+      _safeCall(_repo.listWorkerOffers, state.offers),
+      _safeCall(
+        () => _repo.listBookings(page: 1),
+        PaginatedResult<BookingModel>(
+          items: state.bookings,
+          meta: state.bookingsMeta,
+        ),
+      ),
+    ]);
+    final page = results[1] as PaginatedResult<BookingModel>;
+    if (!isClosed) {
+      emit(
+        state.copyWith(
+          offers: results[0] as List<DispatchOfferModel>,
+          bookings: page.items,
+          bookingsMeta: page.meta,
+        ),
+      );
     }
   }
 
@@ -627,6 +677,8 @@ class AdminGovernanceState extends Equatable {
     this.pendingVehicles = const [],
     this.pendingDrivers = const [],
     this.pendingWorkers = const [],
+    this.workersDirectory = const [],
+    this.bookings = const [],
     this.kycDocTypes = const [],
     this.kycRules = const [],
     this.permissions = const [],
@@ -639,6 +691,8 @@ class AdminGovernanceState extends Equatable {
   final List<Map<String, dynamic>> pendingVehicles;
   final List<Map<String, dynamic>> pendingDrivers;
   final List<Map<String, dynamic>> pendingWorkers;
+  final List<Map<String, dynamic>> workersDirectory;
+  final List<BookingModel> bookings;
   final List<KycDocumentTypeModel> kycDocTypes;
   final List<KycRequirementRuleModel> kycRules;
   final List<PermissionModel> permissions;
@@ -652,6 +706,8 @@ class AdminGovernanceState extends Equatable {
     List<Map<String, dynamic>>? pendingVehicles,
     List<Map<String, dynamic>>? pendingDrivers,
     List<Map<String, dynamic>>? pendingWorkers,
+    List<Map<String, dynamic>>? workersDirectory,
+    List<BookingModel>? bookings,
     List<KycDocumentTypeModel>? kycDocTypes,
     List<KycRequirementRuleModel>? kycRules,
     List<PermissionModel>? permissions,
@@ -664,6 +720,8 @@ class AdminGovernanceState extends Equatable {
       pendingVehicles: pendingVehicles ?? this.pendingVehicles,
       pendingDrivers: pendingDrivers ?? this.pendingDrivers,
       pendingWorkers: pendingWorkers ?? this.pendingWorkers,
+      workersDirectory: workersDirectory ?? this.workersDirectory,
+      bookings: bookings ?? this.bookings,
       kycDocTypes: kycDocTypes ?? this.kycDocTypes,
       kycRules: kycRules ?? this.kycRules,
       permissions: permissions ?? this.permissions,
@@ -679,6 +737,8 @@ class AdminGovernanceState extends Equatable {
         pendingVehicles,
         pendingDrivers,
         pendingWorkers,
+        workersDirectory,
+        bookings,
         kycDocTypes,
         kycRules,
         permissions,
@@ -699,11 +759,20 @@ class AdminGovernanceCubit extends Cubit<AdminGovernanceState> {
         _safeCall(_repo.listPendingVehicles, const <Map<String, dynamic>>[]),
         _safeCall(_repo.listPendingDrivers, const <Map<String, dynamic>>[]),
         _safeCall(_repo.listPendingWorkers, const <Map<String, dynamic>>[]),
+        _safeCall(() => _repo.listWorkers(limit: 50), const <Map<String, dynamic>>[]),
+        _safeCall(
+          () => _repo.listBookings(limit: 20),
+          const PaginatedResult<BookingModel>(
+            items: [],
+            meta: PaginationMeta(total: 0, page: 1, limit: 20, totalPages: 1),
+          ),
+        ),
         _safeCall(_repo.listKycDocumentTypes, const <KycDocumentTypeModel>[]),
         _safeCall(_repo.listKycRules, const <KycRequirementRuleModel>[]),
         _safeCall(_repo.listPermissions, const <PermissionModel>[]),
       ]);
 
+      final bookingsPage = results[6] as PaginatedResult<BookingModel>;
       if (!isClosed) {
         emit(
           state.copyWith(
@@ -713,9 +782,11 @@ class AdminGovernanceCubit extends Cubit<AdminGovernanceState> {
             pendingVehicles: results[2] as List<Map<String, dynamic>>,
             pendingDrivers: results[3] as List<Map<String, dynamic>>,
             pendingWorkers: results[4] as List<Map<String, dynamic>>,
-            kycDocTypes: results[5] as List<KycDocumentTypeModel>,
-            kycRules: results[6] as List<KycRequirementRuleModel>,
-            permissions: results[7] as List<PermissionModel>,
+            workersDirectory: results[5] as List<Map<String, dynamic>>,
+            bookings: bookingsPage.items,
+            kycDocTypes: results[7] as List<KycDocumentTypeModel>,
+            kycRules: results[8] as List<KycRequirementRuleModel>,
+            permissions: results[9] as List<PermissionModel>,
           ),
         );
       }

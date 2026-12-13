@@ -15,6 +15,252 @@ final _privateConstructorUsedError = UnsupportedError(
   'It seems like you constructed your class using `MyClass._()`. This constructor is only meant to be used by freezed and you are not supposed to need it nor use it.\nPlease check the documentation here for more information: https://github.com/rrousselGit/freezed#adding-getters-and-methods-to-our-models',
 );
 
+PartnerAvailabilityInfo _$PartnerAvailabilityInfoFromJson(
+  Map<String, dynamic> json,
+) {
+  return _PartnerAvailabilityInfo.fromJson(json);
+}
+
+/// @nodoc
+mixin _$PartnerAvailabilityInfo {
+  bool get isOnline => throw _privateConstructorUsedError;
+  bool get isBusy => throw _privateConstructorUsedError;
+  String? get currentBookingId => throw _privateConstructorUsedError;
+  String? get lastHeartbeatAt => throw _privateConstructorUsedError;
+
+  /// Serializes this PartnerAvailabilityInfo to a JSON map.
+  Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
+
+  /// Create a copy of PartnerAvailabilityInfo
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  $PartnerAvailabilityInfoCopyWith<PartnerAvailabilityInfo> get copyWith =>
+      throw _privateConstructorUsedError;
+}
+
+/// @nodoc
+abstract class $PartnerAvailabilityInfoCopyWith<$Res> {
+  factory $PartnerAvailabilityInfoCopyWith(
+    PartnerAvailabilityInfo value,
+    $Res Function(PartnerAvailabilityInfo) then,
+  ) = _$PartnerAvailabilityInfoCopyWithImpl<$Res, PartnerAvailabilityInfo>;
+  @useResult
+  $Res call({
+    bool isOnline,
+    bool isBusy,
+    String? currentBookingId,
+    String? lastHeartbeatAt,
+  });
+}
+
+/// @nodoc
+class _$PartnerAvailabilityInfoCopyWithImpl<
+  $Res,
+  $Val extends PartnerAvailabilityInfo
+>
+    implements $PartnerAvailabilityInfoCopyWith<$Res> {
+  _$PartnerAvailabilityInfoCopyWithImpl(this._value, this._then);
+
+  // ignore: unused_field
+  final $Val _value;
+  // ignore: unused_field
+  final $Res Function($Val) _then;
+
+  /// Create a copy of PartnerAvailabilityInfo
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({
+    Object? isOnline = null,
+    Object? isBusy = null,
+    Object? currentBookingId = freezed,
+    Object? lastHeartbeatAt = freezed,
+  }) {
+    return _then(
+      _value.copyWith(
+            isOnline: null == isOnline
+                ? _value.isOnline
+                : isOnline // ignore: cast_nullable_to_non_nullable
+                      as bool,
+            isBusy: null == isBusy
+                ? _value.isBusy
+                : isBusy // ignore: cast_nullable_to_non_nullable
+                      as bool,
+            currentBookingId: freezed == currentBookingId
+                ? _value.currentBookingId
+                : currentBookingId // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            lastHeartbeatAt: freezed == lastHeartbeatAt
+                ? _value.lastHeartbeatAt
+                : lastHeartbeatAt // ignore: cast_nullable_to_non_nullable
+                      as String?,
+          )
+          as $Val,
+    );
+  }
+}
+
+/// @nodoc
+abstract class _$$PartnerAvailabilityInfoImplCopyWith<$Res>
+    implements $PartnerAvailabilityInfoCopyWith<$Res> {
+  factory _$$PartnerAvailabilityInfoImplCopyWith(
+    _$PartnerAvailabilityInfoImpl value,
+    $Res Function(_$PartnerAvailabilityInfoImpl) then,
+  ) = __$$PartnerAvailabilityInfoImplCopyWithImpl<$Res>;
+  @override
+  @useResult
+  $Res call({
+    bool isOnline,
+    bool isBusy,
+    String? currentBookingId,
+    String? lastHeartbeatAt,
+  });
+}
+
+/// @nodoc
+class __$$PartnerAvailabilityInfoImplCopyWithImpl<$Res>
+    extends
+        _$PartnerAvailabilityInfoCopyWithImpl<
+          $Res,
+          _$PartnerAvailabilityInfoImpl
+        >
+    implements _$$PartnerAvailabilityInfoImplCopyWith<$Res> {
+  __$$PartnerAvailabilityInfoImplCopyWithImpl(
+    _$PartnerAvailabilityInfoImpl _value,
+    $Res Function(_$PartnerAvailabilityInfoImpl) _then,
+  ) : super(_value, _then);
+
+  /// Create a copy of PartnerAvailabilityInfo
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({
+    Object? isOnline = null,
+    Object? isBusy = null,
+    Object? currentBookingId = freezed,
+    Object? lastHeartbeatAt = freezed,
+  }) {
+    return _then(
+      _$PartnerAvailabilityInfoImpl(
+        isOnline: null == isOnline
+            ? _value.isOnline
+            : isOnline // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        isBusy: null == isBusy
+            ? _value.isBusy
+            : isBusy // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        currentBookingId: freezed == currentBookingId
+            ? _value.currentBookingId
+            : currentBookingId // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        lastHeartbeatAt: freezed == lastHeartbeatAt
+            ? _value.lastHeartbeatAt
+            : lastHeartbeatAt // ignore: cast_nullable_to_non_nullable
+                  as String?,
+      ),
+    );
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _$PartnerAvailabilityInfoImpl implements _PartnerAvailabilityInfo {
+  const _$PartnerAvailabilityInfoImpl({
+    this.isOnline = false,
+    this.isBusy = false,
+    this.currentBookingId,
+    this.lastHeartbeatAt,
+  });
+
+  factory _$PartnerAvailabilityInfoImpl.fromJson(Map<String, dynamic> json) =>
+      _$$PartnerAvailabilityInfoImplFromJson(json);
+
+  @override
+  @JsonKey()
+  final bool isOnline;
+  @override
+  @JsonKey()
+  final bool isBusy;
+  @override
+  final String? currentBookingId;
+  @override
+  final String? lastHeartbeatAt;
+
+  @override
+  String toString() {
+    return 'PartnerAvailabilityInfo(isOnline: $isOnline, isBusy: $isBusy, currentBookingId: $currentBookingId, lastHeartbeatAt: $lastHeartbeatAt)';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _$PartnerAvailabilityInfoImpl &&
+            (identical(other.isOnline, isOnline) ||
+                other.isOnline == isOnline) &&
+            (identical(other.isBusy, isBusy) || other.isBusy == isBusy) &&
+            (identical(other.currentBookingId, currentBookingId) ||
+                other.currentBookingId == currentBookingId) &&
+            (identical(other.lastHeartbeatAt, lastHeartbeatAt) ||
+                other.lastHeartbeatAt == lastHeartbeatAt));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode => Object.hash(
+    runtimeType,
+    isOnline,
+    isBusy,
+    currentBookingId,
+    lastHeartbeatAt,
+  );
+
+  /// Create a copy of PartnerAvailabilityInfo
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  @pragma('vm:prefer-inline')
+  _$$PartnerAvailabilityInfoImplCopyWith<_$PartnerAvailabilityInfoImpl>
+  get copyWith =>
+      __$$PartnerAvailabilityInfoImplCopyWithImpl<
+        _$PartnerAvailabilityInfoImpl
+      >(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$$PartnerAvailabilityInfoImplToJson(this);
+  }
+}
+
+abstract class _PartnerAvailabilityInfo implements PartnerAvailabilityInfo {
+  const factory _PartnerAvailabilityInfo({
+    final bool isOnline,
+    final bool isBusy,
+    final String? currentBookingId,
+    final String? lastHeartbeatAt,
+  }) = _$PartnerAvailabilityInfoImpl;
+
+  factory _PartnerAvailabilityInfo.fromJson(Map<String, dynamic> json) =
+      _$PartnerAvailabilityInfoImpl.fromJson;
+
+  @override
+  bool get isOnline;
+  @override
+  bool get isBusy;
+  @override
+  String? get currentBookingId;
+  @override
+  String? get lastHeartbeatAt;
+
+  /// Create a copy of PartnerAvailabilityInfo
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  _$$PartnerAvailabilityInfoImplCopyWith<_$PartnerAvailabilityInfoImpl>
+  get copyWith => throw _privateConstructorUsedError;
+}
+
 PartnerProfileModel _$PartnerProfileModelFromJson(Map<String, dynamic> json) {
   return _PartnerProfileModel.fromJson(json);
 }
@@ -35,6 +281,8 @@ mixin _$PartnerProfileModel {
   int get documentsCount => throw _privateConstructorUsedError;
   int get skillsCount => throw _privateConstructorUsedError;
   int get serviceAreasCount => throw _privateConstructorUsedError;
+  PartnerAvailabilityInfo? get availability =>
+      throw _privateConstructorUsedError;
   String? get createdAt => throw _privateConstructorUsedError;
   String? get updatedAt => throw _privateConstructorUsedError;
 
@@ -70,9 +318,12 @@ abstract class $PartnerProfileModelCopyWith<$Res> {
     int documentsCount,
     int skillsCount,
     int serviceAreasCount,
+    PartnerAvailabilityInfo? availability,
     String? createdAt,
     String? updatedAt,
   });
+
+  $PartnerAvailabilityInfoCopyWith<$Res>? get availability;
 }
 
 /// @nodoc
@@ -104,6 +355,7 @@ class _$PartnerProfileModelCopyWithImpl<$Res, $Val extends PartnerProfileModel>
     Object? documentsCount = null,
     Object? skillsCount = null,
     Object? serviceAreasCount = null,
+    Object? availability = freezed,
     Object? createdAt = freezed,
     Object? updatedAt = freezed,
   }) {
@@ -165,6 +417,10 @@ class _$PartnerProfileModelCopyWithImpl<$Res, $Val extends PartnerProfileModel>
                 ? _value.serviceAreasCount
                 : serviceAreasCount // ignore: cast_nullable_to_non_nullable
                       as int,
+            availability: freezed == availability
+                ? _value.availability
+                : availability // ignore: cast_nullable_to_non_nullable
+                      as PartnerAvailabilityInfo?,
             createdAt: freezed == createdAt
                 ? _value.createdAt
                 : createdAt // ignore: cast_nullable_to_non_nullable
@@ -176,6 +432,22 @@ class _$PartnerProfileModelCopyWithImpl<$Res, $Val extends PartnerProfileModel>
           )
           as $Val,
     );
+  }
+
+  /// Create a copy of PartnerProfileModel
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $PartnerAvailabilityInfoCopyWith<$Res>? get availability {
+    if (_value.availability == null) {
+      return null;
+    }
+
+    return $PartnerAvailabilityInfoCopyWith<$Res>(_value.availability!, (
+      value,
+    ) {
+      return _then(_value.copyWith(availability: value) as $Val);
+    });
   }
 }
 
@@ -203,9 +475,13 @@ abstract class _$$PartnerProfileModelImplCopyWith<$Res>
     int documentsCount,
     int skillsCount,
     int serviceAreasCount,
+    PartnerAvailabilityInfo? availability,
     String? createdAt,
     String? updatedAt,
   });
+
+  @override
+  $PartnerAvailabilityInfoCopyWith<$Res>? get availability;
 }
 
 /// @nodoc
@@ -236,6 +512,7 @@ class __$$PartnerProfileModelImplCopyWithImpl<$Res>
     Object? documentsCount = null,
     Object? skillsCount = null,
     Object? serviceAreasCount = null,
+    Object? availability = freezed,
     Object? createdAt = freezed,
     Object? updatedAt = freezed,
   }) {
@@ -297,6 +574,10 @@ class __$$PartnerProfileModelImplCopyWithImpl<$Res>
             ? _value.serviceAreasCount
             : serviceAreasCount // ignore: cast_nullable_to_non_nullable
                   as int,
+        availability: freezed == availability
+            ? _value.availability
+            : availability // ignore: cast_nullable_to_non_nullable
+                  as PartnerAvailabilityInfo?,
         createdAt: freezed == createdAt
             ? _value.createdAt
             : createdAt // ignore: cast_nullable_to_non_nullable
@@ -328,6 +609,7 @@ class _$PartnerProfileModelImpl implements _PartnerProfileModel {
     this.documentsCount = 0,
     this.skillsCount = 0,
     this.serviceAreasCount = 0,
+    this.availability,
     this.createdAt,
     this.updatedAt,
   });
@@ -370,13 +652,15 @@ class _$PartnerProfileModelImpl implements _PartnerProfileModel {
   @JsonKey()
   final int serviceAreasCount;
   @override
+  final PartnerAvailabilityInfo? availability;
+  @override
   final String? createdAt;
   @override
   final String? updatedAt;
 
   @override
   String toString() {
-    return 'PartnerProfileModel(id: $id, userId: $userId, profileType: $profileType, legalName: $legalName, businessName: $businessName, businessDescription: $businessDescription, experienceYears: $experienceYears, approvalStatus: $approvalStatus, rejectionReason: $rejectionReason, reviewedBy: $reviewedBy, reviewedAt: $reviewedAt, documentsCount: $documentsCount, skillsCount: $skillsCount, serviceAreasCount: $serviceAreasCount, createdAt: $createdAt, updatedAt: $updatedAt)';
+    return 'PartnerProfileModel(id: $id, userId: $userId, profileType: $profileType, legalName: $legalName, businessName: $businessName, businessDescription: $businessDescription, experienceYears: $experienceYears, approvalStatus: $approvalStatus, rejectionReason: $rejectionReason, reviewedBy: $reviewedBy, reviewedAt: $reviewedAt, documentsCount: $documentsCount, skillsCount: $skillsCount, serviceAreasCount: $serviceAreasCount, availability: $availability, createdAt: $createdAt, updatedAt: $updatedAt)';
   }
 
   @override
@@ -410,6 +694,8 @@ class _$PartnerProfileModelImpl implements _PartnerProfileModel {
                 other.skillsCount == skillsCount) &&
             (identical(other.serviceAreasCount, serviceAreasCount) ||
                 other.serviceAreasCount == serviceAreasCount) &&
+            (identical(other.availability, availability) ||
+                other.availability == availability) &&
             (identical(other.createdAt, createdAt) ||
                 other.createdAt == createdAt) &&
             (identical(other.updatedAt, updatedAt) ||
@@ -434,6 +720,7 @@ class _$PartnerProfileModelImpl implements _PartnerProfileModel {
     documentsCount,
     skillsCount,
     serviceAreasCount,
+    availability,
     createdAt,
     updatedAt,
   );
@@ -471,6 +758,7 @@ abstract class _PartnerProfileModel implements PartnerProfileModel {
     final int documentsCount,
     final int skillsCount,
     final int serviceAreasCount,
+    final PartnerAvailabilityInfo? availability,
     final String? createdAt,
     final String? updatedAt,
   }) = _$PartnerProfileModelImpl;
@@ -506,6 +794,8 @@ abstract class _PartnerProfileModel implements PartnerProfileModel {
   int get skillsCount;
   @override
   int get serviceAreasCount;
+  @override
+  PartnerAvailabilityInfo? get availability;
   @override
   String? get createdAt;
   @override

@@ -1,4 +1,4 @@
-﻿import 'package:vendor_app/core/core.dart';
+import 'package:vendor_app/core/core.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'vendor_models.freezed.dart';
@@ -10,6 +10,19 @@ double? _toNullableDouble(Object? v) =>
 // ============================================================================
 // Partner Models
 // ============================================================================
+
+@freezed
+class PartnerAvailabilityInfo with _$PartnerAvailabilityInfo {
+  const factory PartnerAvailabilityInfo({
+    @Default(false) bool isOnline,
+    @Default(false) bool isBusy,
+    String? currentBookingId,
+    String? lastHeartbeatAt,
+  }) = _PartnerAvailabilityInfo;
+
+  factory PartnerAvailabilityInfo.fromJson(Map<String, dynamic> json) =>
+      _$PartnerAvailabilityInfoFromJson(json);
+}
 
 @freezed
 class PartnerProfileModel with _$PartnerProfileModel {
@@ -28,6 +41,7 @@ class PartnerProfileModel with _$PartnerProfileModel {
     @Default(0) int documentsCount,
     @Default(0) int skillsCount,
     @Default(0) int serviceAreasCount,
+    PartnerAvailabilityInfo? availability,
     String? createdAt,
     String? updatedAt,
   }) = _PartnerProfileModel;

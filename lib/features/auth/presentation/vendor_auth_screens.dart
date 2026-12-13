@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:vendor_app/core/core.dart';
 import 'package:flutter/material.dart';
@@ -237,7 +237,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
     }
   }
 
-  Future<void> _lookupWorkerInvite() async {
+  Future<void> _lookupInvite({bool isDriver = false}) async {
     final token = _tokenLookupCtrl.text.trim();
     if (token.length < 16 || _lookingUp) {
       AppFeedback.showInfo(context, 'Enter a valid invitation token (16+ characters).');
@@ -245,29 +245,55 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
     }
     setState(() => _lookingUp = true);
     try {
-      final inv = await context.read<WorkerRepository>().lookupInvitationByToken(token);
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Worker Invitation Found'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Partner: ${inv.partnerBusinessName ?? inv.partnerId}'),
-              Text('Mobile: ${inv.invitedMobile}'),
-              Text('Status: ${inv.invitationStatus}'),
-              if (inv.proposedRole != null) Text('Proposed Role: ${inv.proposedRole}'),
-              const SizedBox(height: 8),
-              const Text('Sign in using the invited mobile number to accept or decline.'),
+      if (isDriver) {
+        final inv =
+            await context.read<DriverRepository>().getPublicInvitation(token);
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Driver Invitation Found'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Partner: ${inv.partnerBusinessName ?? inv.partnerName ?? inv.partnerId}'),
+                Text('Mobile: ${inv.invitedMobile}'),
+                Text('Status: ${inv.invitationStatus}'),
+                const SizedBox(height: 8),
+                const Text('Sign in using the invited mobile number to accept or decline.'),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Close')),
             ],
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Close')),
-          ],
-        ),
-      );
+        );
+      } else {
+        final inv = await context.read<WorkerRepository>().lookupInvitationByToken(token);
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Worker Invitation Found'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Partner: ${inv.partnerBusinessName ?? inv.partnerId}'),
+                Text('Mobile: ${inv.invitedMobile}'),
+                Text('Status: ${inv.invitationStatus}'),
+                if (inv.proposedRole != null) Text('Proposed Role: ${inv.proposedRole}'),
+                const SizedBox(height: 8),
+                const Text('Sign in using the invited mobile number to accept or decline.'),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Close')),
+            ],
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) AppFeedback.showError(context, e);
     } finally {
@@ -446,22 +472,30 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
                           ],
                         ),
                         const SizedBox(height: AppSpacing.sm),
-                        Row(
+                        AppTextField(
+                          controller: _tokenLookupCtrl,
+                          label: 'Invitation Token',
+                          hint: 'Paste token...',
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Wrap(
+                          spacing: AppSpacing.xs,
                           children: [
-                            Expanded(
-                              child: AppTextField(
-                                controller: _tokenLookupCtrl,
-                                label: 'Invitation Token',
-                                hint: 'Paste token...',
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
                             AppButton(
-                              label: 'Lookup',
+                              label: 'Check Worker Token',
                               variant: AppButtonVariant.secondary,
                               expand: false,
+                              height: 38,
                               isLoading: _lookingUp,
-                              onPressed: _lookupWorkerInvite,
+                              onPressed: () => _lookupInvite(isDriver: false),
+                            ),
+                            AppButton(
+                              label: 'Check Driver Token',
+                              variant: AppButtonVariant.outline,
+                              expand: false,
+                              height: 38,
+                              isLoading: _lookingUp,
+                              onPressed: () => _lookupInvite(isDriver: true),
                             ),
                           ],
                         ),

@@ -1,4 +1,4 @@
-﻿import 'package:vendor_app/core/core.dart';
+import 'package:vendor_app/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -475,11 +475,17 @@ class PartnerTeamWalletTab extends StatelessWidget {
                             minLength: 3,
                           );
                           if (reason == null || !context.mounted) return;
-                          await context
-                              .read<PartnerRepository>()
-                              .revokeDriverInvitation(i.id, reason);
-                          if (context.mounted) {
-                            await context.read<PartnerHubCubit>().loadAll();
+                          try {
+                            await context
+                                .read<PartnerRepository>()
+                                .revokeDriverInvitation(i.id, reason);
+                            if (context.mounted) {
+                              await context.read<PartnerHubCubit>().loadAll();
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              AppFeedback.showError(context, e);
+                            }
                           }
                         },
                         child: const Text('Revoke'),
@@ -488,6 +494,152 @@ class PartnerTeamWalletTab extends StatelessWidget {
                   ),
                 ),
               ),
+
+          const SizedBox(height: AppSpacing.lg),
+
+          SectionHeader(
+            title: 'Scheduled Driver Shifts',
+            icon: Icons.event_note_outlined,
+            iconColor: c.primary,
+            count: state.driverAssignments.length,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          if (state.driverAssignments.isEmpty)
+            const AppCard(child: Text('No scheduled driver vehicle shifts yet.'))
+          else
+            Column(
+              children: state.driverAssignments
+                  .map(
+                    (s) => Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${s.driverName ?? 'Driver #${s.driverId}'} • ${s.registrationNumber ?? 'Vehicle #${s.vehicleId}'}',
+                                    style:
+                                        Theme.of(context).textTheme.titleSmall,
+                                  ),
+                                ),
+                                StatusBadge(
+                                  status: s.assignmentStatus,
+                                  compact: true,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Start: ${AppFormatters.dateTime(s.startTime)}'
+                              '${s.endTime != null ? ' • End: ${AppFormatters.dateTime(s.endTime!)}' : ''}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            if (s.cancellationReason != null &&
+                                s.cancellationReason!.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'Cancel Note: ${s.cancellationReason}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: c.danger,
+                                ),
+                              ),
+                            ],
+                            if (s.assignmentStatus == 'SCHEDULED' ||
+                                s.assignmentStatus == 'PENDING' ||
+                                s.assignmentStatus ==
+                                    'CANCELLATION_REQUESTED') ...[
+                              const SizedBox(height: AppSpacing.xs),
+                              Wrap(
+                                spacing: AppSpacing.xs,
+                                children: [
+                                  if (s.assignmentStatus == 'SCHEDULED' ||
+                                      s.assignmentStatus == 'PENDING')
+                                    TextButton(
+                                      onPressed: () async {
+                                        final reason = await AppFeedback
+                                            .showReasonBottomSheet(
+                                          context,
+                                          title: 'Cancel Driver Shift',
+                                          subtitle:
+                                              'Provide cancellation reason for audit',
+                                          minLength: 3,
+                                        );
+                                        if (reason == null || !context.mounted) {
+                                          return;
+                                        }
+                                        try {
+                                          await context
+                                              .read<PartnerRepository>()
+                                              .cancelDriverAssignment(
+                                                s.id,
+                                                reason,
+                                              );
+                                          if (context.mounted) {
+                                            await context
+                                                .read<PartnerHubCubit>()
+                                                .loadAll();
+                                          }
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            AppFeedback.showError(context, e);
+                                          }
+                                        }
+                                      },
+                                      child: Text(
+                                        'Cancel Shift',
+                                        style: TextStyle(color: c.danger),
+                                      ),
+                                    ),
+                                  if (s.assignmentStatus ==
+                                      'CANCELLATION_REQUESTED')
+                                    ElevatedButton(
+                                      onPressed: () async {
+                                        final reason = await AppFeedback
+                                            .showReasonBottomSheet(
+                                          context,
+                                          title: 'Approve Driver Cancellation',
+                                          subtitle:
+                                              'Confirm driver reason for short-notice cancellation',
+                                          minLength: 3,
+                                        );
+                                        if (reason == null || !context.mounted) {
+                                          return;
+                                        }
+                                        try {
+                                          await context
+                                              .read<PartnerRepository>()
+                                              .approveDriverCancellation(
+                                                s.id,
+                                                driverCancellationReason:
+                                                    reason,
+                                              );
+                                          if (context.mounted) {
+                                            await context
+                                                .read<PartnerHubCubit>()
+                                                .loadAll();
+                                          }
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            AppFeedback.showError(context, e);
+                                          }
+                                        }
+                                      },
+                                      child: const Text('Approve Cancel'),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
 
           const SizedBox(height: AppSpacing.lg),
 
@@ -558,13 +710,19 @@ class PartnerTeamWalletTab extends StatelessWidget {
                                   minLength: 3,
                                 );
                                 if (reason == null || !context.mounted) return;
-                                await context
-                                    .read<PartnerRepository>()
-                                    .terminateWorkerAffiliation(a.id, reason);
-                                if (context.mounted) {
+                                try {
                                   await context
-                                      .read<PartnerHubCubit>()
-                                      .loadAll();
+                                      .read<PartnerRepository>()
+                                      .terminateWorkerAffiliation(a.id, reason);
+                                  if (context.mounted) {
+                                    await context
+                                        .read<PartnerHubCubit>()
+                                        .loadAll();
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    AppFeedback.showError(context, e);
+                                  }
                                 }
                               },
                               child: Text(
@@ -595,17 +753,25 @@ class PartnerTeamWalletTab extends StatelessWidget {
                         children: [
                           TextButton(
                             onPressed: () async {
-                              final updated = await context
-                                  .read<PartnerRepository>()
-                                  .resendWorkerInvitation(i.id);
-                              if (!context.mounted) return;
-                              await context.read<PartnerHubCubit>().loadAll();
-                              if (context.mounted) {
-                                await _showTokenOnceDialog(
-                                  context,
-                                  title: 'Rotated Invitation Token',
-                                  token: updated.invitationToken,
-                                );
+                              try {
+                                final updated = await context
+                                    .read<PartnerRepository>()
+                                    .resendWorkerInvitation(i.id);
+                                if (!context.mounted) return;
+                                await context
+                                    .read<PartnerHubCubit>()
+                                    .loadAll();
+                                if (context.mounted) {
+                                  await _showTokenOnceDialog(
+                                    context,
+                                    title: 'Rotated Invitation Token',
+                                    token: updated.invitationToken,
+                                  );
+                                }
+                              } catch (e) {
+                                if (context.mounted) {
+                                  AppFeedback.showError(context, e);
+                                }
                               }
                             },
                             child: const Text('Resend'),
@@ -620,13 +786,19 @@ class PartnerTeamWalletTab extends StatelessWidget {
                                 minLength: 3,
                               );
                               if (reason == null || !context.mounted) return;
-                              await context
-                                  .read<PartnerRepository>()
-                                  .revokeWorkerInvitation(i.id, reason);
-                              if (context.mounted) {
+                              try {
                                 await context
-                                    .read<PartnerHubCubit>()
-                                    .loadAll();
+                                    .read<PartnerRepository>()
+                                    .revokeWorkerInvitation(i.id, reason);
+                                if (context.mounted) {
+                                  await context
+                                      .read<PartnerHubCubit>()
+                                      .loadAll();
+                                }
+                              } catch (e) {
+                                if (context.mounted) {
+                                  AppFeedback.showError(context, e);
+                                }
                               }
                             },
                             child: const Text('Revoke'),

@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:vendor_app/core/core.dart';
@@ -12,7 +12,9 @@ import 'package:vendor_app/features/driver/data/driver_repository.dart';
 import 'package:vendor_app/features/partner/data/partner_repository.dart';
 import 'package:vendor_app/features/partner/presentation/partner_dashboard_tab.dart';
 import 'package:vendor_app/features/shared/bloc/vendor_cubits.dart';
+import 'package:vendor_app/features/shared/data/vendor_notifications_repository.dart';
 import 'package:vendor_app/features/worker/data/worker_repository.dart';
+import 'package:vendor_app/features/worker/presentation/worker_mode_view.dart';
 import 'package:vendor_app/main.dart';
 
 class _StubAdapter implements HttpClientAdapter {
@@ -289,5 +291,238 @@ void main() {
     expect(driver.licenceClasses, ['LMV']);
     expect(worker.workerType, 'TECHNICIAN');
     expect(queues.totalPending, 10);
+  });
+
+  testWidgets('WorkerModeView renders WorkerHubCubit bookings without PartnerHubCubit',
+      (tester) async {
+    String? transitionedPath;
+    String? transitionedStatus;
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:5000/api/v1'));
+    dio.httpClientAdapter = _StubAdapter((options) async {
+      if (options.path.endsWith('/workers/me')) {
+        return _json({
+          'success': true,
+          'message': 'OK',
+          'data': {
+            'id': '22',
+            'userId': '102',
+            'firstName': 'Suresh',
+            'workerType': 'TECHNICIAN',
+            'submissionStatus': 'APPROVED',
+            'approvalStatus': 'APPROVED',
+          },
+        });
+      }
+      if (options.path.endsWith('/bookings') && options.method == 'GET') {
+        return _json({
+          'success': true,
+          'message': 'OK',
+          'data': [
+            {
+              'id': '501',
+              'bookingNumber': 'BK-WORKER-501',
+              'customerId': '8',
+              'serviceCategoryId': '1',
+              'cityId': '1',
+              'bookingType': 'HOME_SERVICE',
+              'bookingStatus': 'ACCEPTED',
+              'scheduledAt': '2026-12-13T10:00:00.000Z',
+              'pickupAddressId': '10',
+              'createdAt': '2026-12-12T10:00:00.000Z',
+              'updatedAt': '2026-12-12T10:00:00.000Z',
+            },
+          ],
+          'meta': {'total': 1, 'page': 1, 'limit': 20, 'totalPages': 1},
+        });
+      }
+      if (options.path.endsWith('/bookings/501/status') &&
+          options.method == 'PATCH') {
+        transitionedPath = options.path;
+        transitionedStatus = (options.data as Map)['status']?.toString();
+        return _json({
+          'success': true,
+          'message': 'OK',
+          'data': {
+            'id': '501',
+            'bookingNumber': 'BK-WORKER-501',
+            'customerId': '8',
+            'serviceCategoryId': '1',
+            'cityId': '1',
+            'bookingType': 'HOME_SERVICE',
+            'bookingStatus': transitionedStatus,
+            'scheduledAt': '2026-12-13T10:00:00.000Z',
+            'pickupAddressId': '10',
+            'createdAt': '2026-12-12T10:00:00.000Z',
+            'updatedAt': '2026-12-12T10:00:00.000Z',
+          },
+        });
+      }
+      if (options.path.endsWith('/workers/me/availability')) {
+        return _json({
+          'success': true,
+          'message': 'OK',
+          'data': {
+            'id': '1',
+            'workerId': '22',
+            'isOnline': true,
+            'isBusy': false,
+            'lastHeartbeatAt': '2026-12-12T10:00:00.000Z',
+            'updatedAt': '2026-12-12T10:00:00.000Z',
+          },
+        });
+      }
+      if (options.path.endsWith('/workers/me/status')) {
+        return _json({
+          'success': true,
+          'message': 'OK',
+          'data': {
+            'workerId': '22',
+            'submissionStatus': 'APPROVED',
+            'approvalStatus': 'APPROVED',
+            'workerType': 'TECHNICIAN',
+          },
+        });
+      }
+      return _json({
+        'success': true,
+        'message': 'OK',
+        'data': [],
+        'meta': {'total': 0, 'page': 1, 'limit': 20, 'totalPages': 1},
+      });
+    });
+
+    final storage = MemoryTokenStorage();
+    final client = ApiClient(tokenStorage: storage, dio: dio);
+    final services = CoreServices(storage: storage, apiClient: client);
+    final workerRepo = WorkerRepository(client);
+    final workerCubit = WorkerHubCubit(workerRepo);
+    final workspaceCubit = VendorWorkspaceCubit(
+      locationsRepo: services.locationsRepository,
+      authRepo: services.authRepository,
+      notificationsRepo: VendorNotificationsRepository(client),
+    );
+
+    await tester.runAsync(() => workerCubit.loadAll());
+
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<CoreServices>.value(value: services),
+          RepositoryProvider<WorkerRepository>.value(value: workerRepo),
+        ],
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<WorkerHubCubit>.value(value: workerCubit),
+            BlocProvider<VendorWorkspaceCubit>.value(value: workspaceCubit),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(useGoogleFonts: false),
+            home: const Scaffold(body: WorkerModeView()),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.textContaining('BK-WORKER-501'), findsOneWidget);
+
+    await tester.tap(find.text('Partner On The Way'));
+    await tester.pumpAndSettle();
+    expect(transitionedPath, '/bookings/501/status');
+    expect(transitionedStatus, 'PARTNER_ON_THE_WAY');
+
+    await workerCubit.close();
+    await workspaceCubit.close();
+    services.dispose();
+  });
+
+  test('New Partner, Worker, and Admin repository endpoints hit expected paths & verbs',
+      () async {
+    final recorded = <String>[];
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:5000/api/v1'));
+    dio.httpClientAdapter = _StubAdapter((options) async {
+      recorded.add('${options.method} ${options.path}');
+      if (options.path.contains('/partners/vehicles/5')) {
+        return _json({
+          'success': true,
+          'message': 'OK',
+          'data': {
+            'id': '5',
+            'registrationNumber': 'KA01AB1234',
+            'make': 'Tata',
+            'model': 'Ace',
+          },
+        });
+      }
+      if (options.path.contains('/partners/drivers/assignments/')) {
+        return _json({
+          'success': true,
+          'message': 'OK',
+          'data': {
+            'id': '9',
+            'driverId': '3',
+            'vehicleId': '5',
+            'partnerId': '2',
+            'assignmentStatus': 'CANCELLED',
+            'startTime': '2026-12-13T10:00:00.000Z',
+            'createdAt': '2026-12-12T10:00:00.000Z',
+            'updatedAt': '2026-12-12T10:00:00.000Z',
+          },
+        });
+      }
+      if (options.path.contains('/admin/kyc-rules/7')) {
+        return _json({
+          'success': true,
+          'message': 'OK',
+          'data': {
+            'id': '7',
+            'roleName': 'WORKER',
+            'profileType': 'DEFAULT',
+            'documentTypeId': '1',
+            'documentTypeCode': 'AADHAAR',
+            'documentTypeName': 'Aadhaar',
+            'isMandatory': false,
+          },
+        });
+      }
+      return _json({
+        'success': true,
+        'message': 'OK',
+        'data': <dynamic>[],
+        'meta': {'total': 0, 'page': 1, 'limit': 20, 'totalPages': 1},
+      });
+    });
+
+    final client = ApiClient(tokenStorage: MemoryTokenStorage(), dio: dio);
+    final partnerRepo = PartnerRepository(client);
+    await partnerRepo.updateVehicle('5', make: 'Tata', model: 'Ace');
+    await partnerRepo.cancelDriverAssignment('9', 'Maintenance');
+
+    final workerRepo = WorkerRepository(client);
+    await workerRepo.getAffiliationHistory();
+
+    final adminRepo = AdminGovernanceRepository(client);
+    await adminRepo.verifyPartnerSkill('4');
+    await adminRepo.rejectPartnerSkill('4');
+    await adminRepo.transferVehicleOwnership(
+      '5',
+      targetPartnerId: '3',
+      transferReason: 'Fleet sale transfer',
+    );
+    await adminRepo.updateKycRule('7', isMandatory: false);
+    await adminRepo.assignUserRole('8', 'ADMIN');
+    await adminRepo.revokeUserRole('8', 'ADMIN');
+
+    expect(recorded, [
+      'PATCH /partners/vehicles/5',
+      'POST /partners/drivers/assignments/9/cancel',
+      'GET /workers/me/affiliations/history',
+      'PATCH /admin/partners/skills/4/verify',
+      'PATCH /admin/partners/skills/4/reject',
+      'POST /admin/vehicles/5/transfer',
+      'PATCH /admin/kyc-rules/7',
+      'POST /admin/users/8/roles',
+      'DELETE /admin/users/8/roles/ADMIN',
+    ]);
   });
 }

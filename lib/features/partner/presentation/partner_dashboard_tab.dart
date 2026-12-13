@@ -1,4 +1,4 @@
-﻿import 'package:vendor_app/core/core.dart';
+import 'package:vendor_app/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -13,7 +13,7 @@ class PartnerDashboardTab extends StatefulWidget {
 }
 
 class _PartnerDashboardTabState extends State<PartnerDashboardTab> {
-  bool _isOnline = false;
+  bool? _onlineOverride;
   bool _toggling = false;
   final _latCtrl = TextEditingController(text: '12.9716');
   final _lngCtrl = TextEditingController(text: '77.5946');
@@ -33,7 +33,7 @@ class _PartnerDashboardTabState extends State<PartnerDashboardTab> {
       final res =
           await context.read<PartnerRepository>().toggleAvailability(next);
       if (mounted) {
-        setState(() => _isOnline = res.isOnline);
+        setState(() => _onlineOverride = res.isOnline);
         AppFeedback.showSuccess(
           context,
           res.isOnline
@@ -88,6 +88,7 @@ class _PartnerDashboardTabState extends State<PartnerDashboardTab> {
     final c = context.colors;
     final state = context.watch<PartnerHubCubit>().state;
     final profile = state.profile;
+    final isOnline = _onlineOverride ?? (profile?.availability?.isOnline ?? false);
     final offers = state.offers;
     final bookings = state.bookings;
 
@@ -163,7 +164,7 @@ class _PartnerDashboardTabState extends State<PartnerDashboardTab> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${profile.profileType} â€¢ ${profile.documentsCount} docs â€¢ ${profile.skillsCount} skills',
+                                '${profile.profileType} • ${profile.documentsCount} docs • ${profile.skillsCount} skills',
                                 style: Theme.of(context)
                                     .textTheme
                                     .bodySmall
@@ -231,8 +232,8 @@ class _PartnerDashboardTabState extends State<PartnerDashboardTab> {
                                     ),
                                   ),
                                   Text(
-                                    _isOnline
-                                        ? 'Live â€” receiving incoming dispatch offers'
+                                    isOnline
+                                        ? 'Live — receiving incoming dispatch offers'
                                         : 'Switch ON to accept new bookings',
                                     style: TextStyle(
                                       color: Colors.white.withValues(alpha: 0.85),
@@ -243,7 +244,7 @@ class _PartnerDashboardTabState extends State<PartnerDashboardTab> {
                               ),
                             ),
                             Switch(
-                              value: _isOnline,
+                              value: isOnline,
                               onChanged: _toggling ? null : _toggleOnline,
                             ),
                           ],

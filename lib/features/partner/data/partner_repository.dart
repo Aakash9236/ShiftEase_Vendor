@@ -1,4 +1,4 @@
-﻿import 'package:vendor_app/core/core.dart';
+import 'package:vendor_app/core/core.dart';
 import 'package:dio/dio.dart';
 
 import '../../shared/models/vendor_models.dart';
@@ -186,6 +186,34 @@ class PartnerRepository {
     return env.data;
   }
 
+  Future<VehicleModel> getVehicleById(String vehicleId) async {
+    final env = await _client.get(
+      ApiPaths.partnerVehicleById(vehicleId),
+      parser: (raw) => VehicleModel.fromJson(Map<String, dynamic>.from(raw! as Map)),
+    );
+    return env.data;
+  }
+
+  Future<VehicleModel> updateVehicle(
+    String vehicleId, {
+    String? make,
+    String? model,
+    int? manufacturingYear,
+    String? rcNumber,
+  }) async {
+    final env = await _client.patch(
+      ApiPaths.partnerVehicleById(vehicleId),
+      data: {
+        if (make != null && make.trim().isNotEmpty) 'make': make.trim(),
+        if (model != null && model.trim().isNotEmpty) 'model': model.trim(),
+        'manufacturingYear': ?manufacturingYear,
+        if (rcNumber != null && rcNumber.trim().isNotEmpty) 'rcNumber': rcNumber.trim(),
+      },
+      parser: (raw) => VehicleModel.fromJson(Map<String, dynamic>.from(raw! as Map)),
+    );
+    return env.data;
+  }
+
   Future<VehicleModel> setPrimaryVehicle(String vehicleId) async {
     final env = await _client.patch(
       ApiPaths.partnerVehiclePrimary(vehicleId),
@@ -303,6 +331,35 @@ class PartnerRepository {
       parser: (raw) => (raw as List<dynamic>)
           .map((e) => DriverAssignmentModel.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),
+    );
+    return env.data;
+  }
+
+  Future<DriverAssignmentModel> cancelDriverAssignment(
+    String assignmentId,
+    String reason,
+  ) async {
+    final env = await _client.post(
+      ApiPaths.cancelPartnerDriverAssignment(assignmentId),
+      data: {'reason': reason.trim()},
+      parser: (raw) => DriverAssignmentModel.fromJson(Map<String, dynamic>.from(raw! as Map)),
+    );
+    return env.data;
+  }
+
+  Future<DriverAssignmentModel> approveDriverCancellation(
+    String assignmentId, {
+    required String driverCancellationReason,
+    String? ownerApprovalNotes,
+  }) async {
+    final env = await _client.post(
+      ApiPaths.approveDriverCancellation(assignmentId),
+      data: {
+        'driverCancellationReason': driverCancellationReason.trim(),
+        if (ownerApprovalNotes != null && ownerApprovalNotes.trim().isNotEmpty)
+          'ownerApprovalNotes': ownerApprovalNotes.trim(),
+      },
+      parser: (raw) => DriverAssignmentModel.fromJson(Map<String, dynamic>.from(raw! as Map)),
     );
     return env.data;
   }

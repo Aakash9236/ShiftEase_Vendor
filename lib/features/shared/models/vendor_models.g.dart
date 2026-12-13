@@ -6,6 +6,24 @@ part of 'vendor_models.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
+_$PartnerAvailabilityInfoImpl _$$PartnerAvailabilityInfoImplFromJson(
+  Map<String, dynamic> json,
+) => _$PartnerAvailabilityInfoImpl(
+  isOnline: json['isOnline'] as bool? ?? false,
+  isBusy: json['isBusy'] as bool? ?? false,
+  currentBookingId: json['currentBookingId'] as String?,
+  lastHeartbeatAt: json['lastHeartbeatAt'] as String?,
+);
+
+Map<String, dynamic> _$$PartnerAvailabilityInfoImplToJson(
+  _$PartnerAvailabilityInfoImpl instance,
+) => <String, dynamic>{
+  'isOnline': instance.isOnline,
+  'isBusy': instance.isBusy,
+  'currentBookingId': instance.currentBookingId,
+  'lastHeartbeatAt': instance.lastHeartbeatAt,
+};
+
 _$PartnerProfileModelImpl _$$PartnerProfileModelImplFromJson(
   Map<String, dynamic> json,
 ) => _$PartnerProfileModelImpl(
@@ -23,6 +41,11 @@ _$PartnerProfileModelImpl _$$PartnerProfileModelImplFromJson(
   documentsCount: (json['documentsCount'] as num?)?.toInt() ?? 0,
   skillsCount: (json['skillsCount'] as num?)?.toInt() ?? 0,
   serviceAreasCount: (json['serviceAreasCount'] as num?)?.toInt() ?? 0,
+  availability: json['availability'] == null
+      ? null
+      : PartnerAvailabilityInfo.fromJson(
+          json['availability'] as Map<String, dynamic>,
+        ),
   createdAt: json['createdAt'] as String?,
   updatedAt: json['updatedAt'] as String?,
 );
@@ -44,6 +67,7 @@ Map<String, dynamic> _$$PartnerProfileModelImplToJson(
   'documentsCount': instance.documentsCount,
   'skillsCount': instance.skillsCount,
   'serviceAreasCount': instance.serviceAreasCount,
+  'availability': instance.availability,
   'createdAt': instance.createdAt,
   'updatedAt': instance.updatedAt,
 };

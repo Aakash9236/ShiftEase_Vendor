@@ -1,4 +1,4 @@
-﻿import 'package:vendor_app/core/core.dart';
+import 'package:vendor_app/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -36,8 +36,11 @@ class _AdminModeViewState extends State<AdminModeView> {
         docFilePath: (docId) => ApiPaths.adminPartnerDocFile(docId),
         onVerifyDoc: repo.verifyPartnerDoc,
         onRejectDoc: repo.rejectPartnerDoc,
+        onVerifySkill: repo.verifyPartnerSkill,
+        onRejectSkill: (sid, _) => repo.rejectPartnerSkill(sid),
         onApproveEntity: () => repo.approvePartner(partnerId),
         onRejectEntity: (r) => repo.rejectPartner(partnerId, r),
+        onSuspendEntity: (r) => repo.suspendPartner(partnerId, r),
         onSuccessRefresh: _refreshAll,
       ),
     );
@@ -56,6 +59,21 @@ class _AdminModeViewState extends State<AdminModeView> {
         onRejectDoc: repo.rejectVehicleDoc,
         onApproveEntity: () => repo.approveVehicle(vehicleId),
         onRejectEntity: (r) => repo.rejectVehicle(vehicleId, r),
+        onSuspendEntity: (r) => repo.suspendVehicle(vehicleId, r),
+        onReactivateEntity: () => repo.reactivateVehicle(vehicleId),
+        onTransferVehicle: ({
+          required String targetPartnerId,
+          required String transferReason,
+          String? newOwnershipType,
+          String? newOwnerName,
+        }) =>
+            repo.transferVehicleOwnership(
+          vehicleId,
+          targetPartnerId: targetPartnerId,
+          transferReason: transferReason,
+          newOwnershipType: newOwnershipType,
+          newOwnerName: newOwnerName,
+        ),
         onSuccessRefresh: _refreshAll,
       ),
     );
@@ -74,6 +92,8 @@ class _AdminModeViewState extends State<AdminModeView> {
         onRejectDoc: repo.rejectDriverDoc,
         onApproveEntity: () => repo.approveDriver(driverId),
         onRejectEntity: (r) => repo.rejectDriver(driverId, r),
+        onSuspendEntity: (r) => repo.suspendDriver(driverId, r),
+        onReactivateEntity: () => repo.reactivateDriver(driverId),
         onSuccessRefresh: _refreshAll,
       ),
     );
@@ -91,11 +111,285 @@ class _AdminModeViewState extends State<AdminModeView> {
         onVerifyDoc: repo.verifyWorkerDoc,
         onRejectDoc: repo.rejectWorkerDoc,
         onVerifySkill: repo.verifyWorkerSkill,
+        onRejectSkill: repo.rejectWorkerSkill,
         onApproveEntity: () => repo.approveWorker(workerId),
         onRejectEntity: (r) => repo.rejectWorker(workerId, r),
+        onSuspendEntity: (r) => repo.suspendWorker(workerId, r),
+        onReactivateEntity: () => repo.reactivateWorker(workerId),
         onSuccessRefresh: _refreshAll,
       ),
     );
+  }
+
+  Future<void> _openLookupDossierDialog() async {
+    String entityType = 'PARTNER';
+    final idCtrl = TextEditingController();
+    final picked = await showDialog<({String type, String id})>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Inspect Any Entity Dossier'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: entityType,
+                decoration: const InputDecoration(labelText: 'Entity Type'),
+                items: const [
+                  DropdownMenuItem(value: 'PARTNER', child: Text('Partner')),
+                  DropdownMenuItem(value: 'VEHICLE', child: Text('Vehicle')),
+                  DropdownMenuItem(value: 'DRIVER', child: Text('Driver')),
+                  DropdownMenuItem(value: 'WORKER', child: Text('Worker')),
+                ],
+                onChanged: (v) => setS(() => entityType = v ?? entityType),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              AppTextField(
+                controller: idCtrl,
+                label: 'Entity ID',
+                keyboardType: TextInputType.number,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            AppButton(
+              label: 'Inspect',
+              expand: false,
+              height: 40,
+              onPressed: () => Navigator.of(ctx).pop(
+                (type: entityType, id: idCtrl.text.trim()),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    idCtrl.dispose();
+    if (picked == null || picked.id.isEmpty || !mounted) return;
+    switch (picked.type) {
+      case 'PARTNER':
+        await _openPartnerDossier(picked.id);
+      case 'VEHICLE':
+        await _openVehicleDossier(picked.id);
+      case 'DRIVER':
+        await _openDriverDossier(picked.id);
+      case 'WORKER':
+        await _openWorkerDossier(picked.id);
+    }
+  }
+
+  Future<void> _refundPaymentDialog() async {
+    final payIdCtrl = TextEditingController();
+    final amtCtrl = TextEditingController();
+    final reasonCtrl = TextEditingController();
+    final res = await showDialog<({String id, double amt, String reason})>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Issue Payment Refund'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppTextField(
+              controller: payIdCtrl,
+              label: 'Payment ID',
+              keyboardType: TextInputType.number,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            AppTextField(
+              controller: amtCtrl,
+              label: 'Refund Amount',
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            AppTextField(
+              controller: reasonCtrl,
+              label: 'Refund Reason',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          AppButton(
+            label: 'Refund',
+            variant: AppButtonVariant.danger,
+            expand: false,
+            height: 40,
+            onPressed: () {
+              final amt = double.tryParse(amtCtrl.text.trim()) ?? 0;
+              Navigator.of(ctx).pop((
+                id: payIdCtrl.text.trim(),
+                amt: amt,
+                reason: reasonCtrl.text.trim(),
+              ));
+            },
+          ),
+        ],
+      ),
+    );
+    payIdCtrl.dispose();
+    amtCtrl.dispose();
+    reasonCtrl.dispose();
+    if (res == null || res.id.isEmpty || res.amt <= 0 || !mounted) return;
+    try {
+      await context.read<AdminGovernanceRepository>().refundPayment(
+            res.id,
+            refundAmount: res.amt,
+            refundReason: res.reason,
+          );
+      if (mounted) {
+        AppFeedback.showSuccess(context, 'Refund processed for payment #${res.id}.');
+      }
+    } catch (e) {
+      if (mounted) AppFeedback.showError(context, e);
+    }
+  }
+
+  Future<void> _manageUserRoleDialog() async {
+    final userCtrl = TextEditingController();
+    String role = 'ADMIN';
+    bool revoke = false;
+    final res = await showDialog<({String userId, String role, bool revoke})>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Super Admin Role Governance'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppTextField(
+                controller: userCtrl,
+                label: 'Target User ID',
+                keyboardType: TextInputType.number,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              DropdownButtonFormField<String>(
+                initialValue: role,
+                decoration: const InputDecoration(labelText: 'Role'),
+                items: const [
+                  DropdownMenuItem(value: 'CUSTOMER', child: Text('CUSTOMER')),
+                  DropdownMenuItem(value: 'PARTNER', child: Text('PARTNER')),
+                  DropdownMenuItem(value: 'DRIVER', child: Text('DRIVER')),
+                  DropdownMenuItem(value: 'WORKER', child: Text('WORKER')),
+                  DropdownMenuItem(value: 'ADMIN', child: Text('ADMIN')),
+                  DropdownMenuItem(value: 'SUPER_ADMIN', child: Text('SUPER_ADMIN')),
+                ],
+                onChanged: (v) => setS(() => role = v ?? role),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Revoke role instead of assign'),
+                value: revoke,
+                onChanged: (v) => setS(() => revoke = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            AppButton(
+              label: revoke ? 'Revoke' : 'Assign',
+              expand: false,
+              height: 40,
+              onPressed: () => Navigator.of(ctx).pop((
+                userId: userCtrl.text.trim(),
+                role: role,
+                revoke: revoke,
+              )),
+            ),
+          ],
+        ),
+      ),
+    );
+    userCtrl.dispose();
+    if (res == null || res.userId.isEmpty || !mounted) return;
+    try {
+      final repo = context.read<AdminGovernanceRepository>();
+      if (res.revoke) {
+        await repo.revokeUserRole(res.userId, res.role);
+      } else {
+        await repo.assignUserRole(res.userId, res.role);
+      }
+      if (mounted) {
+        AppFeedback.showSuccess(
+          context,
+          'Role ${res.role} ${res.revoke ? 'revoked from' : 'assigned to'} user #${res.userId}.',
+        );
+      }
+    } catch (e) {
+      if (mounted) AppFeedback.showError(context, e);
+    }
+  }
+
+  Future<void> _assignRolePermissionDialog() async {
+    final perms = context.read<AdminGovernanceCubit>().state.permissions;
+    final roleIdCtrl = TextEditingController();
+    final permCtrl = TextEditingController(
+      text: perms.isNotEmpty ? perms.first.permissionCode : '',
+    );
+    final res = await showDialog<({String roleId, String permCode})>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Assign Permission to Role'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppTextField(
+              controller: roleIdCtrl,
+              label: 'Role ID',
+              keyboardType: TextInputType.number,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            AppTextField(
+              controller: permCtrl,
+              label: 'Permission Code',
+              hint: 'kyc:rules:manage',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          AppButton(
+            label: 'Assign',
+            expand: false,
+            height: 40,
+            onPressed: () => Navigator.of(ctx).pop((
+              roleId: roleIdCtrl.text.trim(),
+              permCode: permCtrl.text.trim(),
+            )),
+          ),
+        ],
+      ),
+    );
+    roleIdCtrl.dispose();
+    permCtrl.dispose();
+    if (res == null || res.roleId.isEmpty || res.permCode.isEmpty || !mounted) {
+      return;
+    }
+    try {
+      await context
+          .read<AdminGovernanceRepository>()
+          .assignPermissionToRole(res.roleId, res.permCode);
+      if (mounted) {
+        AppFeedback.showSuccess(
+          context,
+          'Assigned ${res.permCode} to role #${res.roleId}.',
+        );
+      }
+    } catch (e) {
+      if (mounted) AppFeedback.showError(context, e);
+    }
   }
 
   Future<void> _addKycDocType() async {
@@ -155,12 +449,16 @@ class _AdminModeViewState extends State<AdminModeView> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final state = context.watch<AdminGovernanceCubit>().state;
+    final isSuperAdmin = context.watch<AuthBloc>().state.activeRole == 'SUPER_ADMIN';
     final q = state.queueSummary;
     final partners = state.pendingPartners;
     final vehicles = state.pendingVehicles;
     final drivers = state.pendingDrivers;
     final workers = state.pendingWorkers;
+    final workersDir = state.workersDirectory;
+    final bookings = state.bookings;
     final rules = state.kycRules;
+    final permissions = state.permissions;
 
     return RefreshIndicator(
       onRefresh: _refreshAll,
@@ -298,6 +596,81 @@ class _AdminModeViewState extends State<AdminModeView> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      ActionChip(
+                        avatar: const Icon(Icons.manage_search_rounded, size: 17),
+                        label: const Text('Inspect Entity by ID'),
+                        onPressed: _openLookupDossierDialog,
+                      ),
+                      ActionChip(
+                        avatar: const Icon(Icons.currency_rupee_rounded, size: 17),
+                        label: const Text('Issue Refund'),
+                        onPressed: _refundPaymentDialog,
+                      ),
+                      if (isSuperAdmin) ...[
+                        ActionChip(
+                          avatar: const Icon(Icons.admin_panel_settings_outlined, size: 17),
+                          label: const Text('Assign / Revoke User Role'),
+                          onPressed: _manageUserRoleDialog,
+                        ),
+                        ActionChip(
+                          avatar: const Icon(Icons.key_outlined, size: 17),
+                          label: const Text('Grant Role Permission'),
+                          onPressed: _assignRolePermissionDialog,
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (bookings.isNotEmpty) ...[
+                    const Divider(),
+                    Text(
+                      'Recent Platform Bookings',
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    ...bookings.take(5).map(
+                          (b) => ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text('${b.bookingNumber} • ${b.bookingType}'),
+                            subtitle: Text('#${b.id} • ${b.bookingStatus}'),
+                            trailing: (b.bookingStatus == 'REQUESTED' ||
+                                    b.bookingStatus == 'SEARCHING_PARTNER')
+                                ? TextButton(
+                                    onPressed: () async {
+                                      try {
+                                        await context
+                                            .read<AdminGovernanceRepository>()
+                                            .dispatchBooking(
+                                              b.id,
+                                              includeWorkers: true,
+                                            );
+                                        if (context.mounted) {
+                                          AppFeedback.showSuccess(
+                                            context,
+                                            'Dispatched #${b.id}',
+                                          );
+                                          await _refreshAll();
+                                        }
+                                      } catch (e) {
+                                        if (context.mounted) {
+                                          AppFeedback.showError(context, e);
+                                        }
+                                      }
+                                    },
+                                    child: const Text('Dispatch'),
+                                  )
+                                : StatusBadge(
+                                    status: b.bookingStatus,
+                                    compact: true,
+                                  ),
+                          ),
+                        ),
+                  ],
                 ],
               ),
             ),
@@ -335,7 +708,7 @@ class _AdminModeViewState extends State<AdminModeView> {
                             child: Icon(Icons.store_outlined, color: c.primary),
                           ),
                           title: Text(p.businessName ?? p.legalName),
-                          subtitle: Text('${p.profileType} â€¢ Partner #${p.id}'),
+                          subtitle: Text('${p.profileType} • Partner #${p.id}'),
                           trailing: Chip(
                             label: const Text('Review'),
                             backgroundColor: c.primary.withValues(alpha: 0.1),
@@ -382,7 +755,7 @@ class _AdminModeViewState extends State<AdminModeView> {
                           ),
                           title: Text((v['registrationNumber'] ?? '').toString()),
                           subtitle: Text(
-                            'Vehicle #${v['id']} â€¢ Docs: ${v['documentCount'] ?? 0}',
+                            'Vehicle #${v['id']} • Docs: ${v['documentCount'] ?? 0}',
                           ),
                           trailing: const Text('Review'),
                         ),
@@ -427,7 +800,7 @@ class _AdminModeViewState extends State<AdminModeView> {
                                 .trim(),
                           ),
                           subtitle: Text(
-                            'Driver #${d['id']} â€¢ ${d['submissionStatus'] ?? ''}',
+                            'Driver #${d['id']} • ${d['submissionStatus'] ?? ''}',
                           ),
                           trailing: const Text('Review'),
                         ),
@@ -472,7 +845,7 @@ class _AdminModeViewState extends State<AdminModeView> {
                                 .trim(),
                           ),
                           subtitle: Text(
-                            '${w['workerType'] ?? ''} â€¢ ${w['submissionStatus'] ?? ''}',
+                            '${w['workerType'] ?? ''} • ${w['submissionStatus'] ?? ''}',
                           ),
                           trailing: const Text('Review'),
                         ),
@@ -517,20 +890,54 @@ class _AdminModeViewState extends State<AdminModeView> {
                           title: Text(
                             '${r.roleName} (${r.profileType}) -> ${r.documentTypeCode}',
                           ),
-                          trailing: IconButton(
-                            icon: Icon(Icons.delete_outline, color: c.danger),
-                            onPressed: () async {
-                              try {
-                                await context
-                                    .read<AdminGovernanceRepository>()
-                                    .deleteKycRule(r.id);
-                                if (context.mounted) await _refreshAll();
-                              } catch (e) {
-                                if (context.mounted) {
-                                  AppFeedback.showError(context, e);
-                                }
-                              }
-                            },
+                          subtitle: Text(
+                            '${r.isMandatory ? 'Mandatory' : 'Optional'} • ${r.isActive ? 'Active' : 'Disabled'}',
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Toggle Mandatory',
+                                icon: Icon(
+                                  r.isMandatory
+                                      ? Icons.toggle_on_rounded
+                                      : Icons.toggle_off_outlined,
+                                  color: r.isMandatory
+                                      ? c.primary
+                                      : c.textSecondary,
+                                ),
+                                onPressed: () async {
+                                  try {
+                                    await context
+                                        .read<AdminGovernanceRepository>()
+                                        .updateKycRule(
+                                          r.id,
+                                          isMandatory: !r.isMandatory,
+                                        );
+                                    if (context.mounted) await _refreshAll();
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      AppFeedback.showError(context, e);
+                                    }
+                                  }
+                                },
+                              ),
+                              IconButton(
+                                icon: Icon(Icons.delete_outline, color: c.danger),
+                                onPressed: () async {
+                                  try {
+                                    await context
+                                        .read<AdminGovernanceRepository>()
+                                        .deleteKycRule(r.id);
+                                    if (context.mounted) await _refreshAll();
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      AppFeedback.showError(context, e);
+                                    }
+                                  }
+                                },
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -538,6 +945,62 @@ class _AdminModeViewState extends State<AdminModeView> {
                   )
                   .toList(),
             ),
+
+          if (workersDir.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.lg),
+            SectionHeader(
+              title: 'All Workers Directory',
+              icon: Icons.people_alt_outlined,
+              count: workersDir.length,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            ...workersDir.take(10).map(
+                  (w) => Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                    child: AppCard(
+                      onTap: () => _openWorkerDossier(w['id'].toString()),
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '${w['firstName'] ?? ''} ${w['lastName'] ?? ''} (#${w['id']})'
+                              .trim(),
+                        ),
+                        subtitle: Text(
+                          '${w['workerType'] ?? ''} • ${w['approvalStatus'] ?? ''}',
+                        ),
+                        trailing: StatusBadge(
+                          status: (w['approvalStatus'] ?? 'PENDING').toString(),
+                          compact: true,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+          ],
+
+          if (permissions.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.lg),
+            SectionHeader(
+              title: 'RBAC Permissions',
+              icon: Icons.security_outlined,
+              count: permissions.length,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            AppCard(
+              child: Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: permissions
+                    .map(
+                      (perm) => Chip(
+                        label: Text(perm.permissionCode),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -733,6 +1196,10 @@ class _EntityDossierSheet extends StatefulWidget {
     required this.onRejectEntity,
     required this.onSuccessRefresh,
     this.onVerifySkill,
+    this.onRejectSkill,
+    this.onSuspendEntity,
+    this.onReactivateEntity,
+    this.onTransferVehicle,
   });
 
   final String title;
@@ -741,8 +1208,17 @@ class _EntityDossierSheet extends StatefulWidget {
   final Future<void> Function(String docId) onVerifyDoc;
   final Future<void> Function(String docId, String reason) onRejectDoc;
   final Future<void> Function(String skillId)? onVerifySkill;
+  final Future<void> Function(String skillId, String reason)? onRejectSkill;
   final Future<void> Function() onApproveEntity;
   final Future<void> Function(String reason) onRejectEntity;
+  final Future<void> Function(String reason)? onSuspendEntity;
+  final Future<void> Function()? onReactivateEntity;
+  final Future<void> Function({
+    required String targetPartnerId,
+    required String transferReason,
+    String? newOwnershipType,
+    String? newOwnerName,
+  })? onTransferVehicle;
   final VoidCallback onSuccessRefresh;
 
   @override
@@ -964,28 +1440,70 @@ class _EntityDossierSheetState extends State<_EntityDossierSheet> {
                                   .toString(),
                             ),
                             trailing: status == 'PENDING'
-                                ? TextButton(
-                                    onPressed: _busy
-                                        ? null
-                                        : () async {
-                                            setState(() => _busy = true);
-                                            try {
-                                              await widget.onVerifySkill!(sid);
-                                              _reload();
-                                            } catch (e) {
-                                              if (context.mounted) {
-                                                AppFeedback.showError(
-                                                  context,
-                                                  e,
-                                                );
-                                              }
-                                            } finally {
-                                              if (mounted) {
-                                                setState(() => _busy = false);
-                                              }
-                                            }
-                                          },
-                                    child: const Text('Verify Skill'),
+                                ? Wrap(
+                                    spacing: 4,
+                                    children: [
+                                      if (widget.onRejectSkill != null)
+                                        TextButton(
+                                          onPressed: _busy
+                                              ? null
+                                              : () async {
+                                                  final r = await AppFeedback
+                                                      .showReasonBottomSheet(
+                                                    context,
+                                                    title: 'Reject Skill',
+                                                    subtitle: 'Reason',
+                                                  );
+                                                  if (r == null) return;
+                                                  setState(() => _busy = true);
+                                                  try {
+                                                    await widget.onRejectSkill!(
+                                                      sid,
+                                                      r,
+                                                    );
+                                                    _reload();
+                                                  } catch (e) {
+                                                    if (context.mounted) {
+                                                      AppFeedback.showError(
+                                                        context,
+                                                        e,
+                                                      );
+                                                    }
+                                                  } finally {
+                                                    if (mounted) {
+                                                      setState(() => _busy = false);
+                                                    }
+                                                  }
+                                                },
+                                          child: Text(
+                                            'Reject',
+                                            style: TextStyle(color: c.danger),
+                                          ),
+                                        ),
+                                      TextButton(
+                                        onPressed: _busy
+                                            ? null
+                                            : () async {
+                                                setState(() => _busy = true);
+                                                try {
+                                                  await widget.onVerifySkill!(sid);
+                                                  _reload();
+                                                } catch (e) {
+                                                  if (context.mounted) {
+                                                    AppFeedback.showError(
+                                                      context,
+                                                      e,
+                                                    );
+                                                  }
+                                                } finally {
+                                                  if (mounted) {
+                                                    setState(() => _busy = false);
+                                                  }
+                                                }
+                                              },
+                                        child: const Text('Verify'),
+                                      ),
+                                    ],
                                   )
                                 : StatusBadge(status: status, compact: true),
                           ),
@@ -1059,6 +1577,158 @@ class _EntityDossierSheetState extends State<_EntityDossierSheet> {
                         ),
                       ],
                     ),
+                    if (widget.onSuspendEntity != null ||
+                        widget.onReactivateEntity != null ||
+                        widget.onTransferVehicle != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
+                        children: [
+                          if (widget.onSuspendEntity != null)
+                            AppButton(
+                              label: 'Suspend',
+                              variant: AppButtonVariant.danger,
+                              expand: false,
+                              height: 38,
+                              isLoading: _busy,
+                              onPressed: () async {
+                                final r =
+                                    await AppFeedback.showReasonBottomSheet(
+                                  context,
+                                  title: 'Suspend Entity',
+                                  subtitle: 'Mandatory audit suspension reason',
+                                  minLength: 5,
+                                );
+                                if (r == null) return;
+                                setState(() => _busy = true);
+                                try {
+                                  await widget.onSuspendEntity!(r);
+                                  widget.onSuccessRefresh();
+                                  if (ctx.mounted) {
+                                    Navigator.of(ctx).pop();
+                                    AppFeedback.showSuccess(
+                                      ctx,
+                                      'Entity suspended.',
+                                    );
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    AppFeedback.showError(context, e);
+                                  }
+                                } finally {
+                                  if (mounted) setState(() => _busy = false);
+                                }
+                              },
+                            ),
+                          if (widget.onReactivateEntity != null)
+                            AppButton(
+                              label: 'Reactivate',
+                              variant: AppButtonVariant.secondary,
+                              expand: false,
+                              height: 38,
+                              isLoading: _busy,
+                              onPressed: () async {
+                                setState(() => _busy = true);
+                                try {
+                                  await widget.onReactivateEntity!();
+                                  widget.onSuccessRefresh();
+                                  if (ctx.mounted) {
+                                    Navigator.of(ctx).pop();
+                                    AppFeedback.showSuccess(
+                                      ctx,
+                                      'Entity reactivated.',
+                                    );
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    AppFeedback.showError(context, e);
+                                  }
+                                } finally {
+                                  if (mounted) setState(() => _busy = false);
+                                }
+                              },
+                            ),
+                          if (widget.onTransferVehicle != null)
+                            AppButton(
+                              label: 'Transfer Ownership',
+                              variant: AppButtonVariant.outline,
+                              expand: false,
+                              height: 38,
+                              isLoading: _busy,
+                              onPressed: () async {
+                                final pCtrl = TextEditingController();
+                                final rCtrl = TextEditingController();
+                                final t = await showDialog<
+                                    ({String partnerId, String reason})>(
+                                  context: context,
+                                  builder: (dCtx) => AlertDialog(
+                                    title:
+                                        const Text('Transfer Vehicle Ownership'),
+                                    content: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        AppTextField(
+                                          controller: pCtrl,
+                                          label: 'Target Partner ID',
+                                          keyboardType: TextInputType.number,
+                                        ),
+                                        const SizedBox(height: AppSpacing.xs),
+                                        AppTextField(
+                                          controller: rCtrl,
+                                          label: 'Transfer Reason (min 5 chars)',
+                                        ),
+                                      ],
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.of(dCtx).pop(),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      AppButton(
+                                        label: 'Transfer',
+                                        expand: false,
+                                        height: 38,
+                                        onPressed: () => Navigator.of(dCtx).pop(
+                                          (
+                                            partnerId: pCtrl.text.trim(),
+                                            reason: rCtrl.text.trim(),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                pCtrl.dispose();
+                                rCtrl.dispose();
+                                if (t == null || t.partnerId.isEmpty) return;
+                                setState(() => _busy = true);
+                                try {
+                                  await widget.onTransferVehicle!(
+                                    targetPartnerId: t.partnerId,
+                                    transferReason: t.reason,
+                                  );
+                                  widget.onSuccessRefresh();
+                                  if (ctx.mounted) {
+                                    Navigator.of(ctx).pop();
+                                    AppFeedback.showSuccess(
+                                      ctx,
+                                      'Vehicle ownership transferred.',
+                                    );
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    AppFeedback.showError(context, e);
+                                  }
+                                } finally {
+                                  if (mounted) setState(() => _busy = false);
+                                }
+                              },
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
                 );
               },

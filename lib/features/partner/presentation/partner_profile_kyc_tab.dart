@@ -1,4 +1,4 @@
-﻿import 'package:vendor_app/core/core.dart';
+import 'package:vendor_app/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -65,24 +65,97 @@ class PartnerProfileKycTab extends StatelessWidget {
     }
   }
 
+  Future<void> _editProfileDialog(
+    BuildContext context,
+    PartnerProfileModel profile,
+  ) async {
+    final res = await showDialog<
+        ({
+          String legalName,
+          String businessName,
+          String description,
+          int experienceYears,
+        })>(
+      context: context,
+      builder: (_) => _EditPartnerProfileDialog(profile: profile),
+    );
+    if (res == null || !context.mounted) return;
+    try {
+      await context.read<PartnerRepository>().updateProfile(
+            legalName: res.legalName,
+            businessName: res.businessName,
+            businessDescription: res.description,
+            experienceYears: res.experienceYears,
+          );
+      if (!context.mounted) return;
+      await context.read<PartnerHubCubit>().loadAll();
+      if (context.mounted) {
+        AppFeedback.showSuccess(context, 'Business profile updated.');
+      }
+    } catch (e) {
+      if (context.mounted) AppFeedback.showError(context, e);
+    }
+  }
+
   Future<void> _addServiceAreaDialog(BuildContext context) async {
     final cities = context.read<VendorWorkspaceCubit>().state.cities;
     if (cities.isEmpty) return;
-    final result = await showDialog<({String cityId, double? radius})>(
+    final result = await showDialog<
+        ({
+          String cityId,
+          String coverageType,
+          String? areaId,
+          double? radius,
+        })>(
       context: context,
-      builder: (_) => _AddServiceAreaDialog(cities: cities),
+      builder: (_) => _AddServiceAreaDialog(
+        cities: cities,
+        locationsRepo: context.read<CoreServices>().locationsRepository,
+      ),
     );
     if (result == null || !context.mounted) return;
     try {
       await context.read<PartnerRepository>().addServiceArea(
             cityId: result.cityId,
-            coverageType: 'CITY',
+            areaId: result.areaId,
+            coverageType: result.coverageType,
             serviceRadiusKm: result.radius,
           );
       if (!context.mounted) return;
       await context.read<PartnerHubCubit>().loadAll();
       if (context.mounted) {
         AppFeedback.showSuccess(context, 'Service area saved.');
+      }
+    } catch (e) {
+      if (context.mounted) AppFeedback.showError(context, e);
+    }
+  }
+
+  Future<void> _editVehicleDialog(
+    BuildContext context,
+    VehicleModel vehicle,
+  ) async {
+    final res = await showDialog<
+        ({String make, String model, String rcNumber, int? year})>(
+      context: context,
+      builder: (_) => _EditVehicleDialog(vehicle: vehicle),
+    );
+    if (res == null || !context.mounted) return;
+    try {
+      await context.read<PartnerRepository>().updateVehicle(
+            vehicle.id,
+            make: res.make,
+            model: res.model,
+            rcNumber: res.rcNumber,
+            manufacturingYear: res.year,
+          );
+      if (!context.mounted) return;
+      await context.read<PartnerHubCubit>().loadAll();
+      if (context.mounted) {
+        AppFeedback.showSuccess(
+          context,
+          'Vehicle ${vehicle.registrationNumber} updated.',
+        );
       }
     } catch (e) {
       if (context.mounted) AppFeedback.showError(context, e);
@@ -169,6 +242,28 @@ class PartnerProfileKycTab extends StatelessWidget {
           AppSpacing.xl,
         ),
         children: [
+          if (state.profile != null) ...[
+            AppCard(
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.business_outlined, color: c.primary),
+                title: Text(
+                  state.profile!.businessName?.isNotEmpty == true
+                      ? state.profile!.businessName!
+                      : state.profile!.legalName,
+                ),
+                subtitle: Text(
+                  '${state.profile!.legalName} • ${state.profile!.experienceYears} yrs experience',
+                ),
+                trailing: TextButton.icon(
+                  onPressed: () => _editProfileDialog(context, state.profile!),
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  label: const Text('Edit Profile'),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           SectionHeader(
             title: 'Partner KYC Documents',
             icon: Icons.verified_user_outlined,
@@ -439,7 +534,7 @@ class PartnerProfileKycTab extends StatelessWidget {
                                                 .titleMedium,
                                           ),
                                           Text(
-                                            '${v.vehicleType?.typeName ?? ''} â€¢ ${v.make ?? ''} ${v.model ?? ''}'
+                                            '${v.vehicleType?.typeName ?? ''} • ${v.make ?? ''} ${v.model ?? ''}'
                                                 .trim(),
                                             style: Theme.of(context)
                                                 .textTheme
@@ -526,6 +621,15 @@ class PartnerProfileKycTab extends StatelessWidget {
                                     ),
                                     ActionChip(
                                       avatar: Icon(
+                                        Icons.edit_outlined,
+                                        size: 16,
+                                        color: c.primary,
+                                      ),
+                                      label: const Text('Edit Details'),
+                                      onPressed: () => _editVehicleDialog(ctx, v),
+                                    ),
+                                    ActionChip(
+                                      avatar: Icon(
                                         Icons.upload_file_outlined,
                                         size: 16,
                                         color: c.secondary,
@@ -575,7 +679,7 @@ class PartnerProfileKycTab extends StatelessWidget {
                                                 doc.id,
                                               ),
                                               title:
-                                                  '${v.registrationNumber} â€¢ ${doc.documentType}',
+                                                  '${v.registrationNumber} • ${doc.documentType}',
                                             ),
                                           ),
                                         ],
@@ -716,9 +820,13 @@ class _AddSkillDialogState extends State<_AddSkillDialog> {
 }
 
 class _AddServiceAreaDialog extends StatefulWidget {
-  const _AddServiceAreaDialog({required this.cities});
+  const _AddServiceAreaDialog({
+    required this.cities,
+    required this.locationsRepo,
+  });
 
   final List<CityModel> cities;
+  final LocationsRepository locationsRepo;
 
   @override
   State<_AddServiceAreaDialog> createState() => _AddServiceAreaDialogState();
@@ -726,12 +834,37 @@ class _AddServiceAreaDialog extends StatefulWidget {
 
 class _AddServiceAreaDialogState extends State<_AddServiceAreaDialog> {
   late String _selectedCity;
+  String _coverageType = 'CITY';
+  String? _selectedAreaId;
+  List<AreaModel> _areas = const [];
+  bool _loadingAreas = false;
   final _radiusCtrl = TextEditingController(text: '15');
 
   @override
   void initState() {
     super.initState();
     _selectedCity = widget.cities.first.id;
+    _loadAreas(_selectedCity);
+  }
+
+  Future<void> _loadAreas(String cityId) async {
+    setState(() {
+      _loadingAreas = true;
+      _areas = const [];
+      _selectedAreaId = null;
+    });
+    try {
+      final list = await widget.locationsRepo.getCityAreas(cityId);
+      if (mounted) {
+        setState(() {
+          _areas = list;
+          _selectedAreaId = list.isNotEmpty ? list.first.id : null;
+          _loadingAreas = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingAreas = false);
+    }
   }
 
   @override
@@ -744,26 +877,68 @@ class _AddServiceAreaDialogState extends State<_AddServiceAreaDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Add Service Area'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DropdownButtonFormField<String>(
-            initialValue: _selectedCity,
-            decoration: const InputDecoration(labelText: 'City'),
-            items: widget.cities
-                .map(
-                  (c) => DropdownMenuItem(value: c.id, child: Text(c.cityName)),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<String>(
+              key: ValueKey('sa-city-$_selectedCity'),
+              initialValue: _selectedCity,
+              decoration: const InputDecoration(labelText: 'City'),
+              items: widget.cities
+                  .map(
+                    (c) => DropdownMenuItem(value: c.id, child: Text(c.cityName)),
+                  )
+                  .toList(),
+              onChanged: (v) {
+                if (v == null || v == _selectedCity) return;
+                setState(() => _selectedCity = v);
+                _loadAreas(v);
+              },
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            DropdownButtonFormField<String>(
+              key: ValueKey('sa-cov-$_coverageType'),
+              initialValue: _coverageType,
+              decoration: const InputDecoration(labelText: 'Coverage Type'),
+              items: const [
+                DropdownMenuItem(value: 'CITY', child: Text('Entire City')),
+                DropdownMenuItem(value: 'AREA', child: Text('Specific Locality / Area')),
+              ],
+              onChanged: (v) =>
+                  setState(() => _coverageType = v ?? _coverageType),
+            ),
+            if (_coverageType == 'AREA') ...[
+              const SizedBox(height: AppSpacing.sm),
+              if (_loadingAreas)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: LinearProgressIndicator(),
                 )
-                .toList(),
-            onChanged: (v) => setState(() => _selectedCity = v ?? _selectedCity),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          AppTextField(
-            controller: _radiusCtrl,
-            label: 'Coverage Radius (km)',
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          ),
-        ],
+              else if (_areas.isEmpty)
+                const Text('No areas found for this city.')
+              else
+                DropdownButtonFormField<String>(
+                  key: ValueKey('sa-area-${_selectedAreaId ?? ''}'),
+                  initialValue: _areas.any((a) => a.id == _selectedAreaId)
+                      ? _selectedAreaId
+                      : null,
+                  decoration: const InputDecoration(labelText: 'Locality / Area'),
+                  items: _areas
+                      .map((a) =>
+                          DropdownMenuItem(value: a.id, child: Text(a.areaName)))
+                      .toList(),
+                  onChanged: (v) => setState(() => _selectedAreaId = v),
+                ),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+            AppTextField(
+              controller: _radiusCtrl,
+              label: 'Coverage Radius (km)',
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(
@@ -774,12 +949,197 @@ class _AddServiceAreaDialogState extends State<_AddServiceAreaDialog> {
           label: 'Save Area',
           expand: false,
           height: 40,
-          onPressed: () => Navigator.of(context).pop(
-            (
-              cityId: _selectedCity,
-              radius: double.tryParse(_radiusCtrl.text.trim()),
-            ),
+          onPressed: () {
+            if (_coverageType == 'AREA' && _selectedAreaId == null) {
+              AppFeedback.showInfo(context, 'Select an area or choose Entire City.');
+              return;
+            }
+            Navigator.of(context).pop(
+              (
+                cityId: _selectedCity,
+                coverageType: _coverageType,
+                areaId: _coverageType == 'AREA' ? _selectedAreaId : null,
+                radius: double.tryParse(_radiusCtrl.text.trim()),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _EditPartnerProfileDialog extends StatefulWidget {
+  const _EditPartnerProfileDialog({required this.profile});
+
+  final PartnerProfileModel profile;
+
+  @override
+  State<_EditPartnerProfileDialog> createState() =>
+      _EditPartnerProfileDialogState();
+}
+
+class _EditPartnerProfileDialogState extends State<_EditPartnerProfileDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _legalCtrl;
+  late final TextEditingController _bizCtrl;
+  late final TextEditingController _descCtrl;
+  late final TextEditingController _expCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _legalCtrl = TextEditingController(text: widget.profile.legalName);
+    _bizCtrl = TextEditingController(text: widget.profile.businessName ?? '');
+    _descCtrl =
+        TextEditingController(text: widget.profile.businessDescription ?? '');
+    _expCtrl = TextEditingController(
+      text: widget.profile.experienceYears.toString(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _legalCtrl.dispose();
+    _bizCtrl.dispose();
+    _descCtrl.dispose();
+    _expCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Edit Partner Profile'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppTextField(
+                controller: _legalCtrl,
+                label: 'Legal Name',
+                validator: (v) =>
+                    AppValidators.requiredText(v, label: 'Legal name', minLength: 2),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              AppTextField(
+                controller: _bizCtrl,
+                label: 'Business Name (Optional)',
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              AppTextField(
+                controller: _expCtrl,
+                label: 'Experience Years',
+                keyboardType: TextInputType.number,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              AppTextField(
+                controller: _descCtrl,
+                label: 'Business Description',
+                maxLines: 3,
+              ),
+            ],
           ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        AppButton(
+          label: 'Save',
+          expand: false,
+          height: 40,
+          onPressed: () {
+            if (!(_formKey.currentState?.validate() ?? false)) return;
+            Navigator.of(context).pop((
+              legalName: _legalCtrl.text.trim(),
+              businessName: _bizCtrl.text.trim(),
+              description: _descCtrl.text.trim(),
+              experienceYears: int.tryParse(_expCtrl.text.trim()) ?? 0,
+            ));
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _EditVehicleDialog extends StatefulWidget {
+  const _EditVehicleDialog({required this.vehicle});
+
+  final VehicleModel vehicle;
+
+  @override
+  State<_EditVehicleDialog> createState() => _EditVehicleDialogState();
+}
+
+class _EditVehicleDialogState extends State<_EditVehicleDialog> {
+  late final TextEditingController _makeCtrl;
+  late final TextEditingController _modelCtrl;
+  late final TextEditingController _yearCtrl;
+  late final TextEditingController _rcCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _makeCtrl = TextEditingController(text: widget.vehicle.make ?? '');
+    _modelCtrl = TextEditingController(text: widget.vehicle.model ?? '');
+    _yearCtrl = TextEditingController(
+      text: widget.vehicle.manufacturingYear?.toString() ?? '',
+    );
+    _rcCtrl = TextEditingController(text: widget.vehicle.rcNumber ?? '');
+  }
+
+  @override
+  void dispose() {
+    _makeCtrl.dispose();
+    _modelCtrl.dispose();
+    _yearCtrl.dispose();
+    _rcCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Edit ${widget.vehicle.registrationNumber}'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppTextField(controller: _makeCtrl, label: 'Make'),
+            const SizedBox(height: AppSpacing.xs),
+            AppTextField(controller: _modelCtrl, label: 'Model'),
+            const SizedBox(height: AppSpacing.xs),
+            AppTextField(
+              controller: _yearCtrl,
+              label: 'Manufacturing Year',
+              keyboardType: TextInputType.number,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            AppTextField(controller: _rcCtrl, label: 'RC Number'),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        AppButton(
+          label: 'Update',
+          expand: false,
+          height: 40,
+          onPressed: () => Navigator.of(context).pop((
+            make: _makeCtrl.text.trim(),
+            model: _modelCtrl.text.trim(),
+            rcNumber: _rcCtrl.text.trim(),
+            year: int.tryParse(_yearCtrl.text.trim()),
+          )),
         ),
       ],
     );

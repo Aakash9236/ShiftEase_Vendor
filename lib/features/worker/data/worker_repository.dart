@@ -1,4 +1,4 @@
-﻿import 'package:vendor_app/core/core.dart';
+import 'package:vendor_app/core/core.dart';
 import 'package:dio/dio.dart';
 
 import '../../shared/models/vendor_models.dart';
@@ -12,6 +12,14 @@ class WorkerRepository {
     final env = await _client.post(
       ApiPaths.workerInvitationLookup,
       data: {'token': token.trim()},
+      parser: (raw) => WorkerInvitationModel.fromJson(Map<String, dynamic>.from(raw! as Map)),
+    );
+    return env.data;
+  }
+
+  Future<WorkerInvitationModel> getPublicInvitation(String token) async {
+    final env = await _client.get(
+      ApiPaths.workerInvitationPublic(token.trim()),
       parser: (raw) => WorkerInvitationModel.fromJson(Map<String, dynamic>.from(raw! as Map)),
     );
     return env.data;
@@ -107,6 +115,35 @@ class WorkerRepository {
     return env.data;
   }
 
+  Future<WorkerDocumentModel> replaceDocument({
+    required String docId,
+    String? documentType,
+    String? expiryDate,
+    required MultipartFile file,
+  }) async {
+    final formData = FormData.fromMap({
+      if (documentType != null && documentType.trim().isNotEmpty)
+        'documentType': documentType.trim(),
+      if (expiryDate != null && expiryDate.trim().isNotEmpty) 'expiryDate': expiryDate.trim(),
+      'file': file,
+    });
+    final env = await _client.uploadMultipart(
+      ApiPaths.workerDocumentById(docId),
+      method: 'PUT',
+      formData: formData,
+      parser: (raw) => WorkerDocumentModel.fromJson(Map<String, dynamic>.from(raw! as Map)),
+    );
+    return env.data;
+  }
+
+  Future<WorkerDocumentModel> getDocumentDetails(String docId) async {
+    final env = await _client.get(
+      ApiPaths.workerDocumentById(docId),
+      parser: (raw) => WorkerDocumentModel.fromJson(Map<String, dynamic>.from(raw! as Map)),
+    );
+    return env.data;
+  }
+
   Future<List<WorkerSkillModel>> listSkills() async {
     final env = await _client.get(
       ApiPaths.workerSkills,
@@ -162,6 +199,20 @@ class WorkerRepository {
   Future<List<WorkerAffiliationModel>> listAffiliations() async {
     final env = await _client.get(
       ApiPaths.workerAffiliations,
+      parser: (raw) => (raw as List<dynamic>)
+          .map((e) => WorkerAffiliationModel.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+    );
+    return env.data;
+  }
+
+  Future<List<WorkerAffiliationModel>> getAffiliationHistory({
+    int page = 1,
+    int limit = 20,
+  }) async {
+    final env = await _client.get(
+      ApiPaths.workerAffiliationsHistory,
+      queryParameters: {'page': page, 'limit': limit},
       parser: (raw) => (raw as List<dynamic>)
           .map((e) => WorkerAffiliationModel.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),
@@ -234,5 +285,44 @@ class WorkerRepository {
       data: {if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim()},
       parser: (raw) => raw,
     );
+  }
+
+  Future<PaginatedResult<BookingModel>> listBookings({
+    int page = 1,
+    int limit = 20,
+    String? status,
+  }) async {
+    final env = await _client.get(
+      ApiPaths.bookings,
+      queryParameters: {
+        'page': page,
+        'limit': limit,
+        if (status != null && status.isNotEmpty) 'status': status,
+      },
+      parser: (raw) => (raw as List<dynamic>)
+          .map((e) => BookingModel.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+    );
+    return PaginatedResult(
+      items: env.data,
+      meta: env.meta ??
+          PaginationMeta(total: env.data.length, page: page, limit: limit, totalPages: 1),
+    );
+  }
+
+  Future<BookingModel> transitionBookingStatus(
+    String bookingId,
+    String status, {
+    String? comment,
+  }) async {
+    final env = await _client.patch(
+      ApiPaths.bookingStatus(bookingId),
+      data: {
+        'status': status,
+        if (comment != null && comment.trim().isNotEmpty) 'comment': comment.trim(),
+      },
+      parser: (raw) => BookingModel.fromJson(Map<String, dynamic>.from(raw! as Map)),
+    );
+    return env.data;
   }
 }

@@ -1,4 +1,6 @@
-﻿import 'package:vendor_app/core/core.dart';
+import 'dart:async';
+
+import 'package:vendor_app/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -21,15 +23,51 @@ class VendorShellScreen extends StatefulWidget {
 
 class _VendorShellScreenState extends State<VendorShellScreen> {
   String? _lastLoadedRole;
+  StreamSubscription<SocketDispatchOfferEvent>? _offerSub;
+  StreamSubscription<SocketBookingStatusEvent>? _statusSub;
 
   @override
   void initState() {
     super.initState();
     Future.microtask(() {
       if (!mounted) return;
-      context.read<CoreServices>().socketService.connect();
+      final socket = context.read<CoreServices>().socketService;
+      socket.connect();
+      _offerSub = socket.dispatchOfferStream.listen((evt) {
+        if (!mounted) return;
+        _refreshActiveWorkspace();
+        AppFeedback.showInfo(
+          context,
+          'New dispatch offer: ${evt.bookingNumber ?? evt.bookingId}',
+        );
+      });
+      _statusSub = socket.bookingStatusStream.listen((_) {
+        if (!mounted) return;
+        _refreshActiveWorkspace();
+      });
       _loadForCurrentRole(forceShared: true);
     });
+  }
+
+  @override
+  void dispose() {
+    _offerSub?.cancel();
+    _statusSub?.cancel();
+    super.dispose();
+  }
+
+  void _refreshActiveWorkspace() {
+    if (!mounted) return;
+    final auth = context.read<AuthBloc>().state;
+    final role = auth.activeRole ?? 'CUSTOMER';
+    context.read<VendorWorkspaceCubit>().loadAll(userId: auth.user?.id);
+    if (role == 'PARTNER') {
+      context.read<PartnerHubCubit>().refreshOffersAndBookings();
+    } else if (role == 'DRIVER') {
+      context.read<DriverHubCubit>().loadAll();
+    } else if (role == 'WORKER') {
+      context.read<WorkerHubCubit>().refreshOffersAndBookings();
+    }
   }
 
   void _loadForCurrentRole({bool forceShared = false}) {

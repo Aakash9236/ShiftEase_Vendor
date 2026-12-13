@@ -1,4 +1,4 @@
-﻿import 'package:vendor_app/core/core.dart';
+import 'package:vendor_app/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -30,9 +30,13 @@ class _DriverModeViewState extends State<DriverModeView> {
             firstName: res.fn,
             lastName: res.ln,
             dateOfBirth: res.dob,
+            gender: res.gender,
+            bio: res.bio,
+            experienceYears: res.experienceYears,
             licenceNumber: res.lic,
             licenceClasses: res.classes,
             licenceExpiryDate: res.exp,
+            issuingAuthority: res.issuingAuthority,
           );
       if (!mounted) return;
       await context.read<DriverHubCubit>().loadAll();
@@ -572,22 +576,34 @@ class _DriverModeViewState extends State<DriverModeView> {
                     children: [
                       TextButton(
                         onPressed: () async {
-                          await context
-                              .read<DriverRepository>()
-                              .rejectInvitation(i.id);
-                          if (context.mounted) {
-                            await context.read<DriverHubCubit>().loadAll();
+                          try {
+                            await context
+                                .read<DriverRepository>()
+                                .rejectInvitation(i.id);
+                            if (context.mounted) {
+                              await context.read<DriverHubCubit>().loadAll();
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              AppFeedback.showError(context, e);
+                            }
                           }
                         },
                         child: const Text('Reject'),
                       ),
                       ElevatedButton(
                         onPressed: () async {
-                          await context
-                              .read<DriverRepository>()
-                              .acceptInvitation(i.id);
-                          if (context.mounted) {
-                            await context.read<DriverHubCubit>().loadAll();
+                          try {
+                            await context
+                                .read<DriverRepository>()
+                                .acceptInvitation(i.id);
+                            if (context.mounted) {
+                              await context.read<DriverHubCubit>().loadAll();
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              AppFeedback.showError(context, e);
+                            }
                           }
                         },
                         child: const Text('Accept'),
@@ -629,11 +645,17 @@ class _DriverModeViewState extends State<DriverModeView> {
                                 subtitle: 'Reason for ending affiliation',
                               );
                               if (reason == null || !context.mounted) return;
-                              await context
-                                  .read<DriverRepository>()
-                                  .terminateAffiliation(a.id, reason);
-                              if (context.mounted) {
-                                await context.read<DriverHubCubit>().loadAll();
+                              try {
+                                await context
+                                    .read<DriverRepository>()
+                                    .terminateAffiliation(a.id, reason);
+                                if (context.mounted) {
+                                  await context.read<DriverHubCubit>().loadAll();
+                                }
+                              } catch (e) {
+                                if (context.mounted) {
+                                  AppFeedback.showError(context, e);
+                                }
                               }
                             },
                             child: Text(
@@ -658,17 +680,25 @@ class _DriverProfileFormResult {
     required this.fn,
     required this.ln,
     required this.dob,
+    required this.gender,
+    required this.bio,
+    required this.experienceYears,
     required this.lic,
     required this.classes,
     required this.exp,
+    required this.issuingAuthority,
   });
 
   final String fn;
   final String ln;
   final String dob;
+  final String gender;
+  final String bio;
+  final int experienceYears;
   final String lic;
   final List<String> classes;
   final String exp;
+  final String issuingAuthority;
 }
 
 class _DriverProfileDialog extends StatefulWidget {
@@ -685,9 +715,13 @@ class _DriverProfileDialogState extends State<_DriverProfileDialog> {
   late final TextEditingController _fnCtrl;
   late final TextEditingController _lnCtrl;
   late final TextEditingController _dobCtrl;
+  late final TextEditingController _bioCtrl;
+  late final TextEditingController _expYearsCtrl;
   late final TextEditingController _licCtrl;
   late final TextEditingController _clsCtrl;
   late final TextEditingController _licExpCtrl;
+  late final TextEditingController _authCtrl;
+  late String _gender;
 
   @override
   void initState() {
@@ -696,6 +730,9 @@ class _DriverProfileDialogState extends State<_DriverProfileDialog> {
     _fnCtrl = TextEditingController(text: d.firstName);
     _lnCtrl = TextEditingController(text: d.lastName ?? '');
     _dobCtrl = TextEditingController(text: d.dateOfBirth ?? '1994-05-15');
+    _gender = d.gender ?? 'MALE';
+    _bioCtrl = TextEditingController(text: d.bio ?? '');
+    _expYearsCtrl = TextEditingController(text: d.experienceYears.toString());
     _licCtrl = TextEditingController(text: d.licenceNumber ?? '');
     _clsCtrl = TextEditingController(
       text: d.licenceClasses.isNotEmpty
@@ -704,6 +741,7 @@ class _DriverProfileDialogState extends State<_DriverProfileDialog> {
     );
     _licExpCtrl =
         TextEditingController(text: d.licenceExpiryDate ?? '2032-12-31');
+    _authCtrl = TextEditingController(text: d.issuingAuthority ?? '');
   }
 
   @override
@@ -711,9 +749,12 @@ class _DriverProfileDialogState extends State<_DriverProfileDialog> {
     _fnCtrl.dispose();
     _lnCtrl.dispose();
     _dobCtrl.dispose();
+    _bioCtrl.dispose();
+    _expYearsCtrl.dispose();
     _licCtrl.dispose();
     _clsCtrl.dispose();
     _licExpCtrl.dispose();
+    _authCtrl.dispose();
     super.dispose();
   }
 
@@ -743,6 +784,23 @@ class _DriverProfileDialogState extends State<_DriverProfileDialog> {
                     AppValidators.isoDate(v, required: true, label: 'DOB'),
               ),
               const SizedBox(height: AppSpacing.xs),
+              DropdownButtonFormField<String>(
+                initialValue: _gender,
+                decoration: const InputDecoration(labelText: 'Gender'),
+                items: const [
+                  DropdownMenuItem(value: 'MALE', child: Text('Male')),
+                  DropdownMenuItem(value: 'FEMALE', child: Text('Female')),
+                  DropdownMenuItem(value: 'OTHER', child: Text('Other')),
+                ],
+                onChanged: (v) => setState(() => _gender = v ?? 'MALE'),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              AppTextField(
+                controller: _expYearsCtrl,
+                label: 'Experience Years',
+                keyboardType: TextInputType.number,
+              ),
+              const SizedBox(height: AppSpacing.xs),
               AppTextField(
                 controller: _licCtrl,
                 label: 'Driving Licence Number',
@@ -760,6 +818,17 @@ class _DriverProfileDialogState extends State<_DriverProfileDialog> {
                 controller: _licExpCtrl,
                 label: 'Licence Expiry (YYYY-MM-DD)',
                 validator: (v) => AppValidators.isoDate(v, label: 'Expiry'),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              AppTextField(
+                controller: _authCtrl,
+                label: 'Issuing Authority (RTO, Optional)',
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              AppTextField(
+                controller: _bioCtrl,
+                label: 'Bio (Optional)',
+                maxLines: 2,
               ),
             ],
           ),
@@ -786,9 +855,13 @@ class _DriverProfileDialogState extends State<_DriverProfileDialog> {
                 fn: _fnCtrl.text.trim(),
                 ln: _lnCtrl.text.trim(),
                 dob: _dobCtrl.text.trim(),
+                gender: _gender,
+                bio: _bioCtrl.text.trim(),
+                experienceYears: int.tryParse(_expYearsCtrl.text.trim()) ?? 0,
                 lic: _licCtrl.text.trim(),
                 classes: classes,
                 exp: _licExpCtrl.text.trim(),
+                issuingAuthority: _authCtrl.text.trim(),
               ),
             );
           },
