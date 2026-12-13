@@ -38,7 +38,7 @@ class _VendorShellScreenState extends State<VendorShellScreen> {
         _refreshActiveWorkspace();
         AppFeedback.showInfo(
           context,
-          'New dispatch offer: ${evt.bookingNumber ?? evt.bookingId}',
+          'New dispatch offer: ${evt.bookingNumber.isNotEmpty ? evt.bookingNumber : evt.bookingId}',
         );
       });
       _statusSub = socket.bookingStatusStream.listen((_) {

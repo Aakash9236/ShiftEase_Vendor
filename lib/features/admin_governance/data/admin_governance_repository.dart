@@ -343,8 +343,9 @@ class AdminGovernanceRepository {
     );
     return PaginatedResult(
       items: env.data,
-      meta: env.meta ??
-          PaginationMeta(total: env.data.length, page: page, limit: limit, totalPages: 1),
+      meta: env.meta != null
+          ? PaginationMeta.fromJson(env.meta!)
+          : PaginationMeta(total: env.data.length, page: page, limit: limit, totalPages: 1),
     );
   }
 

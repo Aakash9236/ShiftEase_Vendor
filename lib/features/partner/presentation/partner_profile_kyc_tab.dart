@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../shared/bloc/vendor_cubits.dart';
+import '../../shared/models/vendor_models.dart';
 import '../../shared/presentation/binary_doc_viewer.dart';
 import '../../shared/presentation/file_picker_helper.dart';
 import '../data/partner_repository.dart';
